@@ -10,11 +10,15 @@ use App\Http\Controllers\IncomingMailController;
 use App\Http\Controllers\IncomingMailReturnController;
 use App\Http\Controllers\MailDispositionController;
 use App\Http\Controllers\MailOptionController;
+use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OutgoingMailController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RepositoryController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
+
+// Halaman Status Pemeliharaan (Public / Non-Master)
+Route::get('/maintenance', [MaintenanceController::class, 'show'])->name('maintenance');
 
 // Autentikasi
 Route::get('/login', [AuthController::class, 'showLoginForm'])->name('login');
@@ -74,4 +78,10 @@ Route::middleware(['auth'])->group(function () {
 
     // Manajemen User (Khusus Direksi)
     Route::resource('users', UserController::class);
+
+    // Pengaturan Pemeliharaan Sistem / Maintenance Mode (Khusus Direksi / Master)
+    Route::get('/settings/maintenance', [MaintenanceController::class, 'settings'])->name('maintenance.settings');
+    Route::post('/settings/maintenance', [MaintenanceController::class, 'update'])->name('maintenance.update');
+    Route::post('/settings/maintenance/toggle', [MaintenanceController::class, 'toggle'])->name('maintenance.toggle');
+    Route::get('/settings/maintenance/preview', [MaintenanceController::class, 'preview'])->name('maintenance.preview');
 });

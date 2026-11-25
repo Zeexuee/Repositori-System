@@ -57,6 +57,21 @@
         </div>
 
         <!-- Alert Notifications -->
+        @if (\App\Support\MaintenanceManager::isEnabled())
+            <div class="p-3.5 bg-amber-50 border border-amber-200/90 text-amber-900 rounded-xl text-xs space-y-1 shadow-2xs">
+                <div class="font-bold flex items-center space-x-1.5 text-amber-800">
+                    <span class="relative flex h-2 w-2">
+                        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                        <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                    </span>
+                    <span>Mode Pemeliharaan Aktif</span>
+                </div>
+                <p class="text-[11px] text-amber-700 leading-snug">
+                    Aplikasi saat ini hanya dapat dimasuki oleh akun <strong>Direksi (Master)</strong>. Akses staf ditutup sementara waktu hingga pemeliharaan selesai.
+                </p>
+            </div>
+        @endif
+
         @if (session('error'))
             <div class="p-3.5 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-semibold flex items-center space-x-2">
                 <svg class="w-4 h-4 text-rose-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">

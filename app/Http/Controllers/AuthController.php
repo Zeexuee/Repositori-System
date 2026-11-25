@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
+use App\Support\MaintenanceManager;
+use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,6 +33,20 @@ class AuthController extends Controller
         ]);
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
+            /** @var User $user */
+            $user = Auth::user();
+
+            // When maintenance mode is active, only users with 'master' role are allowed
+            if (MaintenanceManager::isEnabled() && ! $user->hasRole(Roles::MASTER)) {
+                Auth::logout();
+                $request->session()->invalidate();
+                $request->session()->regenerateToken();
+
+                return back()->withErrors([
+                    'email' => 'Sistem sedang dalam mode pemeliharaan (maintenance). Saat ini akses hanya dibuka untuk akun Direksi (Master).',
+                ])->onlyInput('email');
+            }
+
             $request->session()->regenerate();
             $request->session()->flash('first_login_beta_v2', true);
 

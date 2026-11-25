@@ -19,7 +19,10 @@
 /public/hot
 /public/storage
 /storage/*.key
+/storage/framework/maintenance_state.json
 /storage/pail
+/deployment/rustfs/.env
+/deployment/rustfs/data/
 /vendor
 _ide_helper.php
 Homestead.json

@@ -163,6 +163,32 @@
 
 <body class="h-full font-sans text-slate-900 antialiased ambient-bg selection:bg-slate-900 selection:text-white">
     <div class="min-h-screen flex flex-col pb-28 sm:pb-32">
+        @auth
+            @if (auth()->user()?->hasRole(\App\Support\Roles::MASTER) && \App\Support\MaintenanceManager::isEnabled())
+                <!-- Master Maintenance Warning Banner -->
+                <div class="bg-gradient-to-r from-amber-500 to-amber-600 text-white text-xs font-semibold py-2 px-4 shadow-md flex items-center justify-between border-b border-amber-600/40 relative z-50">
+                    <div class="max-w-[98vw] mx-auto w-full flex flex-col sm:flex-row items-center justify-between gap-2">
+                        <div class="flex items-center space-x-2">
+                            <span class="relative flex h-2 w-2 flex-shrink-0">
+                                <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
+                            </span>
+                            <span><strong>Mode Pemeliharaan Sedang Aktif:</strong> Akses pengguna staf ditutup. Hanya akun Direksi (Master) yang dapat menggunakan sistem saat ini.</span>
+                        </div>
+                        <div class="flex items-center space-x-3">
+                            <a href="{{ route('maintenance.preview') }}" target="_blank" class="underline hover:text-amber-100 whitespace-nowrap text-[11px]">
+                                Pratinjau Tampilan
+                            </a>
+                            <span class="text-white/40">&bull;</span>
+                            <a href="{{ route('maintenance.settings') }}" class="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/30 text-white font-bold whitespace-nowrap transition-all">
+                                Kelola Pemeliharaan &rarr;
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            @endif
+        @endauth
+
         <!-- Liquid Glass Top Header -->
         @unless(View::hasSection('hide_header'))
             <header class="sticky top-0 z-40 px-2 sm:px-6 py-2.5 sm:py-4">
@@ -249,6 +275,17 @@
                                         </svg>
                                         <span>Profil Saya</span>
                                     </a>
+                                    @if (auth()->user()?->hasRole(\App\Support\Roles::MASTER))
+                                        <a href="{{ route('maintenance.settings') }}"
+                                            class="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-white/50 border-b border-slate-100/50 flex items-center space-x-2 transition-all">
+                                            <svg class="w-4 h-4 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                                            </svg>
+                                            <span>Mode Pemeliharaan</span>
+                                        </a>
+                                    @endif
                                     <button type="button" @click="open = false; $dispatch('open-beta-v2-modal')"
                                         class="w-full text-left px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 border-b border-slate-100 flex items-center transition-all cursor-pointer">
                                         <span>Pembaruan Beta v2</span>
@@ -432,6 +469,29 @@
                         <div
                             class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Broadcast Email
+                        </div>
+                    </div>
+
+                    <!-- 7. Pengaturan Mode Pemeliharaan (Khusus Direksi) -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('maintenance.settings') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('maintenance.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6 {{ \App\Support\MaintenanceManager::isEnabled() ? 'text-amber-500' : '' }}" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+                            </svg>
+                        </a>
+                        <!-- Active Indicator Dot -->
+                        @if (request()->routeIs('maintenance.*'))
+                            <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
+                        @elseif (\App\Support\MaintenanceManager::isEnabled())
+                            <span class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 border-2 border-white rounded-full"></span>
+                        @endif
+                        <!-- Tooltip -->
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Mode Pemeliharaan
                         </div>
                     </div>
                 @endif
