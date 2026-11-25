@@ -17,6 +17,21 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Application Document & Broadcast Disks
+    |--------------------------------------------------------------------------
+    |
+    | Separate disk controls for repository mail documents and broadcast email
+    | attachments so the application can switch cleanly between "local" and
+    | S3-compatible storage (such as RustFS) via environment variables.
+    |
+    */
+
+    'documents_disk' => env('DOCUMENTS_DISK', env('FILESYSTEM_DISK', 'local')),
+
+    'broadcast_disk' => env('BROADCAST_DISK', env('DOCUMENTS_DISK', 'public')),
+
+    /*
+    |--------------------------------------------------------------------------
     | Filesystem Disks
     |--------------------------------------------------------------------------
     |
@@ -51,7 +66,7 @@ return [
             'driver' => 's3',
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
+            'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
             'bucket' => env('AWS_BUCKET'),
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),

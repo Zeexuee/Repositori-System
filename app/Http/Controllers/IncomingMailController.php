@@ -11,13 +11,13 @@ use App\Models\IncomingMail;
 use App\Models\IncomingMailAttachment;
 use App\Models\User;
 use App\Services\IncomingMailStatusTransitionService;
+use App\Support\DocumentStorage;
 use App\Support\IncomingMailStatus;
 use App\Support\MailRecipient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
@@ -413,18 +413,7 @@ class IncomingMailController extends Controller
         $receiptNumber = sprintf('TR-%s-%04d', $dateStr, $seq);
 
         // Storage Tanda Terima Signature (Shared for the batch)
-        $receiptSignaturePath = null;
-        if ($request->hasFile('receipt_signature_file')) {
-            $receiptSignaturePath = $request->file('receipt_signature_file')->store('incoming-mails/signatures', 'local');
-        } elseif ($request->filled('receipt_signature') && str_contains((string) $request->receipt_signature, 'data:image')) {
-            $sigData = explode(',', (string) $request->receipt_signature)[1] ?? '';
-            if (! empty($sigData)) {
-                $decoded = base64_decode($sigData);
-                $sigFileName = 'incoming-mails/signatures/'.Str::uuid().'.png';
-                Storage::disk('local')->put($sigFileName, $decoded);
-                $receiptSignaturePath = $sigFileName;
-            }
-        }
+        $receiptSignaturePath = $this->storeReceiptSignature($request);
 
         // Common header attributes with LOCKED sender
         $commonAttributes = [
@@ -617,16 +606,8 @@ class IncomingMailController extends Controller
             $this->saveAttachments($incomingMail, $updateFiles);
         }
 
-        if ($request->hasFile('receipt_signature_file')) {
-            $data['receipt_signature_path'] = $request->file('receipt_signature_file')->store('incoming-mails/signatures', 'local');
-        } elseif ($request->filled('receipt_signature') && str_contains((string) $request->receipt_signature, 'data:image')) {
-            $sigData = explode(',', (string) $request->receipt_signature)[1] ?? '';
-            if (! empty($sigData)) {
-                $decoded = base64_decode($sigData);
-                $sigFileName = 'incoming-mails/signatures/'.Str::uuid().'.png';
-                Storage::disk('local')->put($sigFileName, $decoded);
-                $data['receipt_signature_path'] = $sigFileName;
-            }
+        if (($newSignaturePath = $this->storeReceiptSignature($request)) !== null) {
+            $data['receipt_signature_path'] = $newSignaturePath;
         }
 
         $incomingMail->update($data);
@@ -766,7 +747,7 @@ class IncomingMailController extends Controller
             $mime = (string) $fileObj->getMimeType();
             $isImage = str_starts_with($mime, 'image/');
             $folder = $isImage ? 'incoming-mails/photos' : 'incoming-mails';
-            $storedPath = $fileObj->store($folder, 'local');
+            $storedPath = DocumentStorage::storeUploadedFile($fileObj, $folder);
 
             if ($isImage && ! $primaryPhotoPath) {
                 $primaryPhotoPath = $storedPath;
@@ -852,9 +833,7 @@ class IncomingMailController extends Controller
             abort(404, 'Lampiran tidak ditemukan untuk surat masuk ini.');
         }
 
-        if (Storage::disk('local')->exists($attachment->file_path)) {
-            Storage::disk('local')->delete($attachment->file_path);
-        }
+        DocumentStorage::delete($attachment->file_path);
 
         $deletedFilePath = $attachment->file_path;
         $attachment->delete();
@@ -877,6 +856,29 @@ class IncomingMailController extends Controller
             'message' => 'Berkas berhasil dihapus.',
             'total_attachments' => $incomingMail->attachments()->count(),
         ]);
+    }
+
+    /**
+     * Store receipt signature from either an uploaded image file or a base64 canvas data URL.
+     */
+    private function storeReceiptSignature(Request $request): ?string
+    {
+        if ($request->hasFile('receipt_signature_file')) {
+            return DocumentStorage::storeUploadedFile($request->file('receipt_signature_file'), 'incoming-mails/signatures');
+        }
+
+        if ($request->filled('receipt_signature') && str_contains((string) $request->receipt_signature, 'data:image')) {
+            $sigData = explode(',', (string) $request->receipt_signature)[1] ?? '';
+            if (! empty($sigData)) {
+                $decoded = base64_decode($sigData);
+                $sigFileName = 'incoming-mails/signatures/'.Str::uuid().'.png';
+                DocumentStorage::put($sigFileName, $decoded);
+
+                return $sigFileName;
+            }
+        }
+
+        return null;
     }
 }
 

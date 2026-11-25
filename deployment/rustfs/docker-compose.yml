@@ -1,0 +1,26 @@
+services:
+  rustfs:
+    image: rustfs/rustfs:latest
+    container_name: repository-rustfs
+    restart: unless-stopped
+    ports:
+      # Dibatasi ke 127.0.0.1 agar S3 & Web Console tidak terekspos langsung ke internet.
+      # Aplikasi Laravel mengakses S3 lewat http://127.0.0.1:9000,
+      # sedangkan admin membuka Web Console lewat SSH tunnel ke port 9001.
+      - "127.0.0.1:${RUSTFS_API_PORT:-9000}:9000"
+      - "127.0.0.1:${RUSTFS_CONSOLE_PORT:-9001}:9001"
+    environment:
+      - RUSTFS_ADDRESS=0.0.0.0:9000
+      - RUSTFS_CONSOLE_ADDRESS=0.0.0.0:9001
+      - RUSTFS_CONSOLE_ENABLE=true
+      - RUSTFS_ACCESS_KEY=${RUSTFS_ACCESS_KEY:?Isi RUSTFS_ACCESS_KEY di file .env}
+      - RUSTFS_SECRET_KEY=${RUSTFS_SECRET_KEY:?Isi RUSTFS_SECRET_KEY di file .env}
+    volumes:
+      # Pastikan folder di host sudah dibuat dan dimiliki UID/GID 10001:10001
+      # sudo mkdir -p /var/lib/rustfs-data && sudo chown -R 10001:10001 /var/lib/rustfs-data
+      - ${RUSTFS_DATA_DIR:-/var/lib/rustfs-data}:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/health/ready"]
+      interval: 30s
+      timeout: 10s
+      retries: 3

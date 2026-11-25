@@ -7,11 +7,11 @@ namespace App\Http\Controllers;
 use App\Http\Requests\SaveOutgoingMailReturnRequest;
 use App\Models\OutgoingMail;
 use App\Models\OutgoingMailReturnRecipient;
+use App\Support\DocumentStorage;
 use App\Support\OutgoingMailStatus;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
@@ -202,11 +202,11 @@ class OutgoingMailReturnController extends Controller
                 }
             });
         } catch (Throwable $exception) {
-            Storage::disk('local')->delete($newSignaturePaths);
+            DocumentStorage::delete($newSignaturePaths);
             throw $exception;
         }
 
-        Storage::disk('local')->delete(array_values(array_unique($obsoleteSignaturePaths)));
+        DocumentStorage::delete(array_values(array_unique($obsoleteSignaturePaths)));
 
         $isFinalized = in_array($action, ['complete', 'skip_remaining'], true);
         $resultProgress = $isFinalized ? OutgoingMailStatus::RECEIVE : OutgoingMailStatus::WAITING_RECEIVE;
@@ -242,7 +242,7 @@ class OutgoingMailReturnController extends Controller
         }
 
         $path = 'outgoing-mails/return-signatures/'.Str::uuid().'.png';
-        Storage::disk('local')->put($path, $decoded);
+        DocumentStorage::put($path, $decoded);
 
         return $path;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\DocumentStorage;
 use App\Support\MailRecipient;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -11,7 +12,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 
 class IncomingMail extends Model
 {
@@ -155,7 +155,7 @@ class IncomingMail extends Model
             $legacyAttachments->push([
                 'id' => 'legacy-photo',
                 'file_name' => basename($this->document_photo_path),
-                'file_size' => Storage::disk('local')->exists($this->document_photo_path) ? Storage::disk('local')->size($this->document_photo_path) : null,
+                'file_size' => DocumentStorage::size($this->document_photo_path),
                 'mime_type' => 'image/jpeg',
                 'is_image' => true,
                 'is_legacy' => true,
@@ -169,7 +169,7 @@ class IncomingMail extends Model
             $legacyAttachments->push([
                 'id' => 'legacy-file',
                 'file_name' => basename($this->file_path),
-                'file_size' => Storage::disk('local')->exists($this->file_path) ? Storage::disk('local')->size($this->file_path) : null,
+                'file_size' => DocumentStorage::size($this->file_path),
                 'mime_type' => 'application/pdf',
                 'is_image' => false,
                 'is_legacy' => true,

@@ -10,6 +10,7 @@ use App\Models\OutgoingMail;
 use App\Models\OutgoingMailAttachment;
 use App\Models\OutgoingMailFileHistory;
 use App\Services\OutgoingMailStatusTransitionService;
+use App\Support\DocumentStorage;
 use App\Support\MailRecipient;
 use App\Support\OutgoingMailNumber;
 use App\Support\OutgoingMailStatus;
@@ -17,7 +18,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -410,7 +410,7 @@ class OutgoingMailController extends Controller
 
         foreach ($uploadedFiles as $fileObj) {
             $mime = (string) $fileObj->getMimeType();
-            $storedPath = $fileObj->store('outgoing-mails', 'local');
+            $storedPath = DocumentStorage::storeUploadedFile($fileObj, 'outgoing-mails');
 
             if (! $primaryFilePath) {
                 $primaryFilePath = $storedPath;
@@ -488,9 +488,7 @@ class OutgoingMailController extends Controller
             abort(404, 'Lampiran tidak ditemukan untuk surat keluar ini.');
         }
 
-        if (Storage::disk('local')->exists($attachment->file_path)) {
-            Storage::disk('local')->delete($attachment->file_path);
-        }
+        DocumentStorage::delete($attachment->file_path);
 
         $deletedFilePath = $attachment->file_path;
         $attachment->delete();

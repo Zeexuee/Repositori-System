@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\DocumentStorage;
 use App\Support\MailRecipient;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -12,7 +13,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class OutgoingMail extends Model
@@ -136,7 +136,7 @@ class OutgoingMail extends Model
             $legacyAttachments->push([
                 'id' => 'legacy-file',
                 'file_name' => basename($this->file_path),
-                'file_size' => Storage::disk('local')->exists($this->file_path) ? Storage::disk('local')->size($this->file_path) : null,
+                'file_size' => DocumentStorage::size($this->file_path),
                 'mime_type' => $isImg ? 'image/jpeg' : 'application/pdf',
                 'is_image' => $isImg,
                 'is_legacy' => true,

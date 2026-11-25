@@ -64,7 +64,11 @@ class BroadcastMail extends Mailable
         $mailAttachments = [];
 
         foreach ($this->attachmentFiles as $file) {
-            if (isset($file['path']) && file_exists($file['path'])) {
+            if (! empty($file['disk']) && ! empty($file['path'])) {
+                $mailAttachments[] = Attachment::fromStorageDisk((string) $file['disk'], (string) $file['path'])
+                    ->as($file['name'] ?? basename((string) $file['path']))
+                    ->withMime($file['mime'] ?? 'application/octet-stream');
+            } elseif (isset($file['path']) && file_exists($file['path'])) {
                 $mailAttachments[] = Attachment::fromPath($file['path'])
                     ->as($file['name'] ?? basename($file['path']))
                     ->withMime($file['mime'] ?? 'application/octet-stream');

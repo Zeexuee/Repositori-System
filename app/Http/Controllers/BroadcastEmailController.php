@@ -5,12 +5,14 @@ namespace App\Http\Controllers;
 use App\Mail\BroadcastMail;
 use App\Models\BroadcastEmail;
 use App\Models\User;
+use App\Support\DocumentStorage;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class BroadcastEmailController extends Controller
@@ -96,7 +98,7 @@ class BroadcastEmailController extends Controller
                 ->with('error', 'Tidak ada alamat email valid yang ditemukan pada kolom Kepada (To).');
         }
 
-        $targetAudience = $validated['target_audience'] ?: 'Custom Recipient';
+        $targetAudience = ($validated['target_audience'] ?? null) ?: 'Custom Recipient';
 
         // Record broadcast entry in database first
         $broadcast = BroadcastEmail::create([
@@ -112,27 +114,30 @@ class BroadcastEmailController extends Controller
         $mailAttachmentFiles = [];
         $attachmentMetadata = [];
 
+        $broadcastDisk = DocumentStorage::broadcastDiskName();
+
         if ($request->hasFile('attachments')) {
             foreach ($request->file('attachments') as $file) {
                 if ($file->isValid()) {
                     $originalName = $file->getClientOriginalName();
                     $mimeType = $file->getClientMimeType();
                     $fileSize = $file->getSize();
-                    $storedPath = $file->store('broadcast_attachments/'.$broadcast->id, 'public');
-
-                    $fullStoragePath = storage_path('app/public/'.$storedPath);
-                    if (! file_exists($fullStoragePath)) {
-                        $fullStoragePath = storage_path('app/'.$storedPath);
-                    }
+                    $storedPath = DocumentStorage::storeUploadedFile(
+                        $file,
+                        'broadcast_attachments/'.$broadcast->id,
+                        $broadcastDisk
+                    );
 
                     $mailAttachmentFiles[] = [
-                        'path' => $fullStoragePath,
+                        'disk' => $broadcastDisk,
+                        'path' => $storedPath,
                         'name' => $originalName,
                         'mime' => $mimeType,
                     ];
 
                     $attachmentMetadata[] = [
                         'name' => $originalName,
+                        'disk' => $broadcastDisk,
                         'path' => $storedPath,
                         'size' => $fileSize,
                         'mime' => $mimeType,
@@ -185,22 +190,21 @@ class BroadcastEmailController extends Controller
         }
 
         $fileInfo = $attachments[$index];
-        $relativePath = $fileInfo['path'] ?? '';
+        $relativePath = (string) ($fileInfo['path'] ?? '');
+        $preferredDisk = is_string($fileInfo['disk'] ?? null)
+            ? $fileInfo['disk']
+            : DocumentStorage::broadcastDiskName();
 
-        $fullPath = storage_path('app/public/'.$relativePath);
-        if (! file_exists($fullPath)) {
-            $fullPath = storage_path('app/'.$relativePath);
-        }
-        if (! file_exists($fullPath)) {
-            $fullPath = storage_path('app/private/'.$relativePath);
-        }
+        $disk = DocumentStorage::resolveDiskForPath($relativePath, $preferredDisk, ['public', 'local']);
 
-        if (! file_exists($fullPath)) {
-            abort(404, 'File lampiran tidak ditemukan pada server.');
+        if ($disk === null) {
+            abort(404, 'File lampiran tidak ditemukan pada penyimpanan.');
         }
 
-        return response()->download($fullPath, $fileInfo['name'] ?? basename($fullPath), [
-            'Content-Type' => $fileInfo['mime'] ?? 'application/octet-stream',
-        ]);
+        return Storage::disk($disk)->download(
+            $relativePath,
+            $fileInfo['name'] ?? basename($relativePath),
+            ['Content-Type' => $fileInfo['mime'] ?? 'application/octet-stream']
+        );
     }
 }

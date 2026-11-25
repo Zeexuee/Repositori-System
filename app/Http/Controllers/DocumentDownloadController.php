@@ -12,6 +12,7 @@ use App\Models\OutgoingMail;
 use App\Models\OutgoingMailAttachment;
 use App\Models\OutgoingMailFileHistory;
 use App\Models\OutgoingMailReturnRecipient;
+use App\Support\DocumentStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 class DocumentDownloadController extends Controller
 {
     /**
-     * Download or stream a secure document from local disk storage.
+     * Download or stream a secure document from configured storage (local or S3/RustFS).
      *
      * A path is only served when it belongs to a document the user may view.
      * Unknown paths are rejected even for privileged roles, so this endpoint
@@ -46,17 +47,22 @@ class DocumentDownloadController extends Controller
             abort(404, 'Dokumen tidak ditemukan.');
         }
 
-        if (! Storage::disk('local')->exists($path)) {
-            abort(404, 'Berkas dokumen tidak ditemukan pada penyimpanan lokal.');
+        $disk = DocumentStorage::resolveDiskForPath($path);
+        if ($disk === null) {
+            abort(404, 'Berkas dokumen tidak ditemukan pada penyimpanan.');
         }
 
+        $storage = Storage::disk($disk);
+
         if ($request->boolean('inline')) {
-            return response()->file(Storage::disk('local')->path($path), [
-                'Content-Type' => Storage::disk('local')->mimeType($path) ?? 'application/octet-stream',
+            $mimeType = $storage->mimeType($path) ?: 'application/octet-stream';
+
+            return $storage->response($path, basename($path), [
+                'Content-Type' => $mimeType,
             ]);
         }
 
-        return Storage::disk('local')->download($path);
+        return $storage->download($path, basename($path));
     }
 
     private function findIncomingMail(string $path): ?IncomingMail

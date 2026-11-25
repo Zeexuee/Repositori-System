@@ -7,10 +7,10 @@ namespace App\Console\Commands;
 use App\Models\AuditLog;
 use App\Models\IncomingMail;
 use App\Models\OutgoingMail;
+use App\Support\DocumentStorage;
 use App\Support\IncomingMailStatus;
 use Illuminate\Console\Command;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class DetectOutgoingMailSyncArtifacts extends Command
@@ -71,7 +71,7 @@ class DetectOutgoingMailSyncArtifacts extends Command
         $backupPath = (string) ($this->option('backup')
             ?: 'backups/outgoing-mail-sync-artifacts-'.now()->format('Ymd-His').'.json');
 
-        Storage::disk('local')->put(
+        DocumentStorage::put(
             $backupPath,
             json_encode($this->backupPayload($candidates), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE)
         );
