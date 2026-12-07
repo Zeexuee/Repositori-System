@@ -5,6 +5,8 @@ declare(strict_types=1);
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BroadcastEmailController;
+use App\Http\Controllers\BureauController;
+use App\Http\Controllers\DecreeController;
 use App\Http\Controllers\DocumentDownloadController;
 use App\Http\Controllers\IncomingMailController;
 use App\Http\Controllers\IncomingMailReturnController;
@@ -15,6 +17,7 @@ use App\Http\Controllers\OutgoingMailController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RepositoryController;
 use App\Http\Controllers\UserController;
+use App\Support\Roles;
 use Illuminate\Support\Facades\Route;
 
 // Halaman Status Pemeliharaan (Public / Non-Master)
@@ -26,6 +29,11 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
 
 Route::get('/', function () {
+    $user = auth()->user();
+    if ($user && $user->hasRole(Roles::BIRO) && ! $user->hasAnyRole(Roles::internal())) {
+        return redirect()->route('decrees.index');
+    }
+
     return redirect()->route('incoming-mails.index');
 });
 
@@ -33,9 +41,25 @@ Route::middleware(['auth'])->group(function () {
     // Unduh Dokumen Internal (Disk Local)
     Route::get('/download-document', [DocumentDownloadController::class, 'download'])->name('document.download');
 
-    // Repositori Dokumen (Card Per Bulan)
+    // Repositori Dokumen (Card Per Bulan — Khusus Staf & Direksi)
     Route::get('/repository', [RepositoryController::class, 'index'])->name('repository.index');
     Route::get('/repository/export', [RepositoryController::class, 'export'])->name('repository.export');
+
+    // Repositori SK Kampus (Staf, Direksi, & Biro)
+    Route::get('/decrees/export', [DecreeController::class, 'export'])->name('decrees.export');
+    Route::post('/decrees/{decree}/approve', [DecreeController::class, 'approve'])->name('decrees.approve');
+    Route::post('/decrees/{decree}/request-revision', [DecreeController::class, 'requestRevision'])->name('decrees.request-revision');
+    Route::delete('/decrees/{decree}/attachments/{attachment}', [DecreeController::class, 'destroyAttachment'])->name('decrees.attachments.destroy');
+    Route::resource('decrees', DecreeController::class);
+
+    // Master Biro & Akun Biro (Khusus Staf & Direksi)
+    Route::get('/bureaus', [BureauController::class, 'index'])->name('bureaus.index');
+    Route::post('/bureaus', [BureauController::class, 'store'])->name('bureaus.store');
+    Route::put('/bureaus/{bureau}', [BureauController::class, 'update'])->name('bureaus.update');
+    Route::delete('/bureaus/{bureau}', [BureauController::class, 'destroy'])->name('bureaus.destroy');
+    Route::post('/bureaus/accounts', [BureauController::class, 'storeAccount'])->name('bureaus.accounts.store');
+    Route::put('/bureaus/accounts/{user}', [BureauController::class, 'updateAccount'])->name('bureaus.accounts.update');
+    Route::delete('/bureaus/accounts/{user}', [BureauController::class, 'destroyAccount'])->name('bureaus.accounts.destroy');
 
     // Daftar riwayat combobox registrasi on-the-fly (hapus / daftarkan ulang secara permanen)
     Route::post('/mail-options/remove', [MailOptionController::class, 'destroy'])->name('mail-options.destroy');

@@ -241,11 +241,13 @@
                                     class="flex items-center space-x-2 p-1.5 rounded-xl hover:bg-white/40 transition-all focus:outline-none cursor-pointer backdrop-blur-md">
                                     <div class="hidden md:flex flex-col items-end">
                                         <span class="text-xs font-semibold text-slate-900">{{ auth()->user()->name }}</span>
-                                        <span class="text-[10px] text-slate-500">{{ auth()->user()->email }}</span>
+                                        <span class="text-[10px] text-slate-500">
+                                            {{ auth()->user()->bureau?->display_name ?? auth()->user()->email }}
+                                        </span>
                                     </div>
                                     <span
                                         class="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full text-[10px] sm:text-xs font-bold bg-slate-900/10 text-slate-800 border border-slate-300/50 backdrop-blur-md shadow-2xs">
-                                        {{ auth()->user()->getRoleNames()->first() ?? 'User' }}
+                                        {{ \App\Support\Roles::label(auth()->user()->getRoleNames()->first()) ?: 'User' }}
                                     </span>
                                     <svg class="w-3.5 h-3.5 text-slate-500 transition-transform duration-200"
                                         :class="{ 'rotate-180': open }" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -335,75 +337,147 @@
 
     <!-- Apple-Style Floating Bottom Dock Navigation (Mobile Optimized) -->
     @auth
+        @php
+            $dockUser = auth()->user();
+            $dockIsInternal = $dockUser?->isInternalUser() ?? false;
+            $dockPendingDecrees = $dockIsInternal ? \App\Models\Decree::pendingReview()->count() : 0;
+        @endphp
         <nav class="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[96vw] sm:max-w-none">
             <div
                 class="glass-dock rounded-full px-3 py-2 sm:px-4 sm:py-2.5 flex items-center space-x-2 sm:space-x-4 shadow-xl">
 
-                <!-- 1. Surat Masuk Dock Item -->
+                @if ($dockIsInternal)
+                    <!-- 1. Surat Masuk Dock Item -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('incoming-mails.index') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('incoming-mails.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4">
+                                </path>
+                            </svg>
+                        </a>
+                        <!-- Active Indicator Dot -->
+                        @if (request()->routeIs('incoming-mails.*'))
+                            <span
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
+                        @endif
+                        <!-- Tooltip -->
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Surat Masuk
+                        </div>
+                    </div>
+
+                    <!-- 2. Surat Keluar Dock Item -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('outgoing-mails.index') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('outgoing-mails.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8">
+                                </path>
+                            </svg>
+                        </a>
+                        <!-- Active Indicator Dot -->
+                        @if (request()->routeIs('outgoing-mails.*'))
+                            <span
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
+                        @endif
+                        <!-- Tooltip -->
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Surat Keluar
+                        </div>
+                    </div>
+
+                    <!-- 3. Arsip Surat (Card Per Bulan) Dock Item -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('repository.index') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('repository.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M5 8h14M5 8a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v0a2 2 0 01-2 2M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4">
+                                </path>
+                            </svg>
+                        </a>
+                        <!-- Active Indicator Dot -->
+                        @if (request()->routeIs('repository.*'))
+                            <span
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
+                        @endif
+                        <!-- Tooltip -->
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Arsip Surat
+                        </div>
+                    </div>
+                @endif
+
+                <!-- Repositori SK Kampus Dock Item (Staf, Direksi, & Biro) -->
                 <div class="relative group dock-item flex-shrink-0">
-                    <a href="{{ route('incoming-mails.index') }}"
-                        class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('incoming-mails.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                    <a href="{{ route('decrees.index') }}"
+                        class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('decrees.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
                         <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4">
+                                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z">
                             </path>
                         </svg>
                     </a>
-                    <!-- Active Indicator Dot -->
-                    @if (request()->routeIs('incoming-mails.*'))
+                    @if ($dockPendingDecrees > 0)
+                        <span
+                            title="{{ $dockPendingDecrees }} SK menunggu review"
+                            class="absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-slate-900 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white shadow-xs">
+                            {{ $dockPendingDecrees > 99 ? '99+' : $dockPendingDecrees }}
+                        </span>
+                    @endif
+                    @if (request()->routeIs('decrees.*'))
                         <span
                             class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                     @endif
-                    <!-- Tooltip -->
                     <div
                         class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
-                        Surat Masuk
+                        Repositori SK{{ $dockPendingDecrees > 0 ? " ({$dockPendingDecrees} Review)" : '' }}
                     </div>
                 </div>
 
-                <!-- 2. Surat Keluar Dock Item -->
-                <div class="relative group dock-item flex-shrink-0">
-                    <a href="{{ route('outgoing-mails.index') }}"
-                        class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('outgoing-mails.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
-                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8">
-                            </path>
-                        </svg>
-                    </a>
-                    <!-- Active Indicator Dot -->
-                    @if (request()->routeIs('outgoing-mails.*'))
-                        <span
-                            class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
-                    @endif
-                    <!-- Tooltip -->
-                    <div
-                        class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
-                        Surat Keluar
+                @if ($dockIsInternal)
+                    <!-- Kelola Biro & Akun Biro Dock Item (Staf & Direksi) -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('bureaus.index') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('bureaus.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4">
+                                </path>
+                            </svg>
+                        </a>
+                        @if (request()->routeIs('bureaus.*'))
+                            <span
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
+                        @endif
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Master Biro
+                        </div>
                     </div>
-                </div>
-
-                <!-- 3. Repositori (Card Per Bulan) Dock Item -->
-                <div class="relative group dock-item flex-shrink-0">
-                    <a href="{{ route('repository.index') }}"
-                        class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('repository.*') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
-                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M5 8h14M5 8a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v0a2 2 0 01-2 2M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4">
-                            </path>
-                        </svg>
-                    </a>
-                    <!-- Active Indicator Dot -->
-                    @if (request()->routeIs('repository.*'))
-                        <span
-                            class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
-                    @endif
-                    <!-- Tooltip -->
-                    <div
-                        class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
-                        Repositori Arsip
+                @else
+                    <!-- Pintasan Unggah SK bagi Akun Biro -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('decrees.create') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('decrees.create') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M12 4v16m8-8H4">
+                                </path>
+                            </svg>
+                        </a>
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Unggah SK Baru
+                        </div>
                     </div>
-                </div>
+                @endif
 
                 <!-- 4. Jejak Audit Dock Item (Khusus Direksi) -->
                 @if (auth()->user()?->hasRole(\App\Support\Roles::MASTER))

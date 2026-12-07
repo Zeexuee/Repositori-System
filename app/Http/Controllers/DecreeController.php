@@ -1,0 +1,860 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Http\Controllers;
+
+use App\Http\Requests\StoreDecreeRequest;
+use App\Http\Requests\UpdateDecreeRequest;
+use App\Models\Bureau;
+use App\Models\Decree;
+use App\Models\DecreeAttachment;
+use App\Models\DecreeHistory;
+use App\Models\User;
+use App\Services\MailExcelExportService;
+use App\Support\DecreeStatus;
+use App\Support\DocumentStorage;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class DecreeController extends Controller
+{
+    /**
+     * Halaman utama pencarian & katalog Repositori SK Kampus.
+     */
+    public function index(Request $request): View
+    {
+        Gate::authorize('viewAny', Decree::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $isInternal = $user->isInternalUser();
+
+        $allowedTabs = $isInternal
+            ? ['catalog', 'pending', 'revision']
+            : ['catalog', 'my_submissions'];
+
+        $tab = (string) $request->query('tab', 'catalog');
+        if (! in_array($tab, $allowedTabs, true)) {
+            $tab = 'catalog';
+        }
+
+        $search = trim((string) $request->query('search', ''));
+        $year = trim((string) $request->query('year', ''));
+        $category = trim((string) $request->query('category', ''));
+        $bureauId = trim((string) $request->query('bureau_id', ''));
+        $confidentiality = trim((string) $request->query('confidentiality', 'all'));
+        $validity = (string) $request->query('validity', $tab === 'catalog' ? 'active' : 'all');
+
+        $query = Decree::query()->visibleTo($user);
+
+        if ($tab === 'catalog') {
+            $query->where('approval_status', DecreeStatus::APPROVAL_APPROVED);
+        } elseif ($tab === 'pending' && $isInternal) {
+            $query->where('approval_status', DecreeStatus::APPROVAL_PENDING);
+        } elseif ($tab === 'revision' && $isInternal) {
+            $query->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION);
+        } elseif ($tab === 'my_submissions' && ! $isInternal) {
+            $query->where(function (Builder $q) use ($user): void {
+                $q->where('created_by', $user->id);
+                if ($user->bureau_id !== null) {
+                    $q->orWhere('owner_bureau_id', $user->bureau_id);
+                }
+            });
+        }
+
+        $this->applyFilters($query, $search, $year, $category, $bureauId, $confidentiality, $validity);
+
+        $decrees = $query->with([
+            'ownerBureau',
+            'allowedBureaus',
+            'creator',
+            'reviewer',
+            'replacedDecree',
+            'supersededByDecrees',
+        ])
+            ->withCount('attachments')
+            ->latest('issued_date')
+            ->latest('created_at')
+            ->paginate(15)
+            ->withQueryString();
+
+        // Hitung jumlah SK tidak berlaku yang cocok jika user sedang melihat tab catalog dengan filter active
+        $inactiveMatchingCount = 0;
+        if ($tab === 'catalog' && $validity === 'active') {
+            $inactiveQuery = Decree::query()
+                ->visibleTo($user)
+                ->where('approval_status', DecreeStatus::APPROVAL_APPROVED);
+            $this->applyFilters($inactiveQuery, $search, $year, $category, $bureauId, $confidentiality, 'inactive');
+            $inactiveMatchingCount = $inactiveQuery->count();
+        }
+
+        $pendingCount = $isInternal ? Decree::pendingReview()->count() : 0;
+        $revisionCount = $isInternal ? Decree::where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)->count() : 0;
+
+        $myPendingCount = 0;
+        $myRevisionCount = 0;
+        if (! $isInternal) {
+            $ownBase = Decree::query()->where(function (Builder $q) use ($user): void {
+                $q->where('created_by', $user->id);
+                if ($user->bureau_id !== null) {
+                    $q->orWhere('owner_bureau_id', $user->bureau_id);
+                }
+            });
+            $myPendingCount = (clone $ownBase)->where('approval_status', DecreeStatus::APPROVAL_PENDING)->count();
+            $myRevisionCount = (clone $ownBase)->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)->count();
+        }
+
+        $categories = $this->availableCategories();
+        $years = Decree::visibleTo($user)
+            ->selectRaw('issued_date')
+            ->whereNotNull('issued_date')
+            ->get()
+            ->map(fn (Decree $d) => $d->issued_date?->format('Y'))
+            ->filter()
+            ->unique()
+            ->sortDesc()
+            ->values();
+
+        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+
+        return view('decrees.index', compact(
+            'decrees',
+            'tab',
+            'isInternal',
+            'search',
+            'year',
+            'category',
+            'bureauId',
+            'confidentiality',
+            'validity',
+            'inactiveMatchingCount',
+            'pendingCount',
+            'revisionCount',
+            'myPendingCount',
+            'myRevisionCount',
+            'categories',
+            'years',
+            'bureaus'
+        ));
+    }
+
+    /**
+     * Formulir unggah SK baru.
+     */
+    public function create(Request $request): View
+    {
+        Gate::authorize('create', Decree::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+        $categories = $this->availableCategories();
+
+        $replaceableDecrees = Decree::visibleTo($user)
+            ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
+            ->latest('issued_date')
+            ->get(['id', 'decree_number', 'title', 'issued_date', 'validity_status']);
+
+        return view('decrees.create', compact('bureaus', 'categories', 'replaceableDecrees'));
+    }
+
+    /**
+     * Simpan unggahan SK baru.
+     */
+    public function store(StoreDecreeRequest $request): RedirectResponse
+    {
+        Gate::authorize('create', Decree::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validated();
+        $isInternal = $user->isInternalUser();
+
+        /** @var UploadedFile $mainFile */
+        $mainFile = $request->file('file');
+        $storedPath = DocumentStorage::storeUploadedFile($mainFile, 'decrees');
+
+        $isConfidential = $request->boolean('is_confidential');
+        $ownerBureauId = $isInternal
+            ? ($validated['owner_bureau_id'] ?? null)
+            : $user->bureau_id;
+
+        $approvalStatus = $isInternal
+            ? DecreeStatus::APPROVAL_APPROVED
+            : DecreeStatus::APPROVAL_PENDING;
+
+        $decree = DB::transaction(function () use (
+            $validated,
+            $request,
+            $user,
+            $isInternal,
+            $mainFile,
+            $storedPath,
+            $isConfidential,
+            $ownerBureauId,
+            $approvalStatus
+        ): Decree {
+            $decree = Decree::create([
+                'decree_number' => trim($validated['decree_number']),
+                'title' => trim($validated['title']),
+                'category' => trim($validated['category']),
+                'signer_official' => filled($validated['signer_official'] ?? null) ? trim((string) $validated['signer_official']) : null,
+                'issued_date' => $validated['issued_date'],
+                'effective_date' => $validated['effective_date'] ?? null,
+                'expired_date' => $validated['expired_date'] ?? null,
+                'summary' => filled($validated['summary'] ?? null) ? trim((string) $validated['summary']) : null,
+                'file_path' => $storedPath,
+                'file_name' => $mainFile->getClientOriginalName(),
+                'file_size' => $mainFile->getSize() ?: null,
+                'mime_type' => $mainFile->getClientMimeType() ?: 'application/pdf',
+                'approval_status' => $approvalStatus,
+                'reviewed_by' => $isInternal ? $user->id : null,
+                'reviewed_at' => $isInternal ? now() : null,
+                'validity_status' => DecreeStatus::VALIDITY_ACTIVE,
+                'replaces_decree_id' => $validated['replaces_decree_id'] ?? null,
+                'is_confidential' => $isConfidential,
+                'owner_bureau_id' => $ownerBureauId,
+                'created_by' => $user->id,
+                'updated_by' => $user->id,
+            ]);
+
+            if ($isConfidential && ! empty($validated['allowed_bureau_ids'])) {
+                $decree->allowedBureaus()->sync($validated['allowed_bureau_ids']);
+            }
+
+            if ($request->hasFile('attachments')) {
+                $this->storeExtraAttachments($decree, $request->file('attachments'), $user);
+            }
+
+            DecreeHistory::create([
+                'decree_id' => $decree->id,
+                'user_id' => $user->id,
+                'action' => DecreeStatus::ACTION_CREATED,
+                'note' => $isInternal
+                    ? 'SK diunggah dan langsung diterbitkan oleh '.$user->name.'.'
+                    : 'SK diunggah oleh Biro dan masuk antrean review Staf/Direksi.',
+            ]);
+
+            if ($approvalStatus === DecreeStatus::APPROVAL_APPROVED) {
+                $this->applySupersedeToReplacedDecree($decree, $user);
+            }
+
+            return $decree;
+        });
+
+        $message = $isInternal
+            ? "SK {$decree->decree_number} berhasil diunggah dan langsung diterbitkan."
+            : "SK {$decree->decree_number} berhasil diunggah dan sedang menunggu persetujuan (review) dari Staf/Direksi.";
+
+        return redirect()
+            ->route('decrees.show', $decree)
+            ->with('success', $message);
+    }
+
+    /**
+     * Tampilkan detail SK, pratinjau PDF inline, panel review, dan riwayat perubahan.
+     */
+    public function show(Decree $decree): View
+    {
+        Gate::authorize('view', $decree);
+
+        $decree->load([
+            'ownerBureau',
+            'allowedBureaus',
+            'creator.bureau',
+            'updater',
+            'reviewer',
+            'replacedDecree',
+            'supersededByDecrees',
+            'attachments.uploader',
+            'histories.user.bureau',
+        ]);
+
+        return view('decrees.show', compact('decree'));
+    }
+
+    /**
+     * Formulir edit SK.
+     */
+    public function edit(Request $request, Decree $decree): View
+    {
+        Gate::authorize('update', $decree);
+
+        /** @var User $user */
+        $user = $request->user();
+        $decree->load(['allowedBureaus', 'attachments']);
+
+        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+        $categories = $this->availableCategories();
+
+        $replaceableDecrees = Decree::visibleTo($user)
+            ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
+            ->where('id', '!=', $decree->id)
+            ->latest('issued_date')
+            ->get(['id', 'decree_number', 'title', 'issued_date', 'validity_status']);
+
+        return view('decrees.edit', compact('decree', 'bureaus', 'categories', 'replaceableDecrees'));
+    }
+
+    /**
+     * Perbarui SK.
+     *
+     * - Setiap perubahan dicatat lengkap di DecreeHistory (sebelum -> sesudah + arsip PDF lama jika diganti).
+     * - Jika diedit oleh Biro, status persetujuan otomatis kembali menjadi Menunggu Review (pending_review).
+     */
+    public function update(UpdateDecreeRequest $request, Decree $decree): RedirectResponse
+    {
+        Gate::authorize('update', $decree);
+
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validated();
+        $isInternal = $user->isInternalUser();
+
+        $decree->load(['allowedBureaus', 'ownerBureau', 'replacedDecree']);
+
+        $beforeSnapshot = $this->captureDecreeSnapshot($decree);
+        $wasApproved = $decree->isApproved();
+        $wasNeedsRevision = $decree->needsRevision();
+
+        $previousFilePath = null;
+        $previousFileName = null;
+        $newFileData = [];
+
+        if ($request->hasFile('file')) {
+            /** @var UploadedFile $newFile */
+            $newFile = $request->file('file');
+            $previousFilePath = $decree->file_path;
+            $previousFileName = $decree->file_name;
+
+            $newFileData = [
+                'file_path' => DocumentStorage::storeUploadedFile($newFile, 'decrees'),
+                'file_name' => $newFile->getClientOriginalName(),
+                'file_size' => $newFile->getSize() ?: null,
+                'mime_type' => $newFile->getClientMimeType() ?: 'application/pdf',
+            ];
+        }
+
+        $isConfidential = $request->boolean('is_confidential');
+        $ownerBureauId = $isInternal
+            ? ($validated['owner_bureau_id'] ?? $decree->owner_bureau_id)
+            : ($decree->owner_bureau_id ?? $user->bureau_id);
+
+        $updatePayload = array_merge([
+            'decree_number' => trim($validated['decree_number']),
+            'title' => trim($validated['title']),
+            'category' => trim($validated['category']),
+            'signer_official' => filled($validated['signer_official'] ?? null) ? trim((string) $validated['signer_official']) : null,
+            'issued_date' => $validated['issued_date'],
+            'effective_date' => $validated['effective_date'] ?? null,
+            'expired_date' => $validated['expired_date'] ?? null,
+            'summary' => filled($validated['summary'] ?? null) ? trim((string) $validated['summary']) : null,
+            'is_confidential' => $isConfidential,
+            'owner_bureau_id' => $ownerBureauId,
+            'replaces_decree_id' => $validated['replaces_decree_id'] ?? null,
+            'updated_by' => $user->id,
+        ], $newFileData);
+
+        if ($isInternal && filled($validated['validity_status'] ?? null)) {
+            $updatePayload['validity_status'] = $validated['validity_status'];
+        }
+
+        // Aturan utama: setiap edit dari akun Biro mewajibkan review/approval ulang.
+        if (! $isInternal) {
+            $updatePayload['approval_status'] = DecreeStatus::APPROVAL_PENDING;
+            $updatePayload['review_note'] = null;
+            $updatePayload['reviewed_by'] = null;
+            $updatePayload['reviewed_at'] = null;
+        }
+
+        DB::transaction(function () use (
+            $decree,
+            $updatePayload,
+            $isConfidential,
+            $validated,
+            $request,
+            $user,
+            $isInternal,
+            $beforeSnapshot,
+            $previousFilePath,
+            $previousFileName,
+            $wasApproved,
+            $wasNeedsRevision
+        ): void {
+            $decree->update($updatePayload);
+
+            if ($isConfidential) {
+                $decree->allowedBureaus()->sync($validated['allowed_bureau_ids'] ?? []);
+            } else {
+                $decree->allowedBureaus()->detach();
+            }
+
+            if ($request->hasFile('attachments')) {
+                $this->storeExtraAttachments($decree, $request->file('attachments'), $user);
+            }
+
+            $decree->refresh()->load(['allowedBureaus', 'ownerBureau', 'replacedDecree']);
+            $afterSnapshot = $this->captureDecreeSnapshot($decree);
+            $changes = $this->diffSnapshots($beforeSnapshot, $afterSnapshot);
+
+            $changeNote = trim((string) ($validated['change_note'] ?? ''));
+
+            if (! $isInternal) {
+                $action = ($wasApproved || $wasNeedsRevision)
+                    ? DecreeStatus::ACTION_RESUBMITTED
+                    : DecreeStatus::ACTION_UPDATED;
+
+                $defaultNote = $wasApproved
+                    ? 'SK yang sebelumnya terbit diperbarui oleh Biro sehingga status kembali menjadi Menunggu Review.'
+                    : ($wasNeedsRevision
+                        ? 'Revisi SK dikirim ulang oleh Biro untuk ditinjau kembali.'
+                        : 'Data pengajuan SK diperbarui oleh Biro.');
+
+                $historyNote = $changeNote !== '' ? $changeNote : $defaultNote;
+            } else {
+                $action = DecreeStatus::ACTION_UPDATED;
+                $historyNote = $changeNote !== '' ? $changeNote : 'Data SK diperbarui oleh '.$user->name.'.';
+            }
+
+            DecreeHistory::create([
+                'decree_id' => $decree->id,
+                'user_id' => $user->id,
+                'action' => $action,
+                'changes' => ! empty($changes) ? $changes : null,
+                'previous_file_path' => $previousFilePath,
+                'previous_file_name' => $previousFileName,
+                'note' => $historyNote,
+            ]);
+
+            if ($decree->isApproved()) {
+                $this->applySupersedeToReplacedDecree($decree, $user);
+            }
+        });
+
+        $message = ! $isInternal
+            ? "Perubahan pada SK {$decree->decree_number} berhasil dicatat di riwayat perubahan. Status SK kini kembali menjadi Menunggu Review untuk persetujuan ulang."
+            : "Perubahan pada SK {$decree->decree_number} berhasil disimpan dan dicatat pada riwayat perubahan.";
+
+        return redirect()
+            ->route('decrees.show', $decree)
+            ->with('success', $message);
+    }
+
+    /**
+     * Setujui & terbitkan SK (Staf & Direksi).
+     */
+    public function approve(Request $request, Decree $decree): RedirectResponse
+    {
+        Gate::authorize('review', $decree);
+
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validate([
+            'review_note' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $note = filled($validated['review_note'] ?? null) ? trim((string) $validated['review_note']) : null;
+
+        DB::transaction(function () use ($decree, $user, $note): void {
+            $decree->update([
+                'approval_status' => DecreeStatus::APPROVAL_APPROVED,
+                'review_note' => $note,
+                'reviewed_by' => $user->id,
+                'reviewed_at' => now(),
+                'updated_by' => $user->id,
+            ]);
+
+            DecreeHistory::create([
+                'decree_id' => $decree->id,
+                'user_id' => $user->id,
+                'action' => DecreeStatus::ACTION_APPROVED,
+                'note' => $note ?? 'SK disetujui dan diterbitkan ke Repositori SK.',
+            ]);
+
+            $this->applySupersedeToReplacedDecree($decree, $user);
+        });
+
+        return redirect()
+            ->route('decrees.show', $decree)
+            ->with('success', "SK {$decree->decree_number} telah disetujui dan resmi diterbitkan.");
+    }
+
+    /**
+     * Minta revisi pada pengajuan SK Biro (Staf & Direksi).
+     */
+    public function requestRevision(Request $request, Decree $decree): RedirectResponse
+    {
+        Gate::authorize('review', $decree);
+
+        /** @var User $user */
+        $user = $request->user();
+        $validated = $request->validate([
+            'review_note' => ['required', 'string', 'max:2000'],
+        ], [
+            'review_note.required' => 'Tuliskan catatan alasan atau hal yang perlu diperbaiki oleh Biro.',
+        ]);
+
+        $note = trim($validated['review_note']);
+
+        DB::transaction(function () use ($decree, $user, $note): void {
+            $decree->update([
+                'approval_status' => DecreeStatus::APPROVAL_NEEDS_REVISION,
+                'review_note' => $note,
+                'reviewed_by' => $user->id,
+                'reviewed_at' => now(),
+                'updated_by' => $user->id,
+            ]);
+
+            DecreeHistory::create([
+                'decree_id' => $decree->id,
+                'user_id' => $user->id,
+                'action' => DecreeStatus::ACTION_REVISION_REQUESTED,
+                'note' => $note,
+            ]);
+        });
+
+        return redirect()
+            ->route('decrees.show', $decree)
+            ->with('success', "Permintaan revisi untuk SK {$decree->decree_number} telah dikirimkan ke Biro.");
+    }
+
+    /**
+     * Hapus lampiran pendukung tertentu.
+     */
+    public function destroyAttachment(Request $request, Decree $decree, DecreeAttachment $attachment): RedirectResponse
+    {
+        Gate::authorize('update', $decree);
+
+        if ((string) $attachment->decree_id !== (string) $decree->id) {
+            abort(404);
+        }
+
+        /** @var User $user */
+        $user = $request->user();
+        $isInternal = $user->isInternalUser();
+        $deletedName = $attachment->file_name;
+
+        DB::transaction(function () use ($decree, $attachment, $user, $isInternal, $deletedName): void {
+            DocumentStorage::delete($attachment->file_path);
+            $attachment->delete();
+
+            if (! $isInternal && $decree->isApproved()) {
+                $decree->update([
+                    'approval_status' => DecreeStatus::APPROVAL_PENDING,
+                    'review_note' => null,
+                    'reviewed_by' => null,
+                    'reviewed_at' => null,
+                    'updated_by' => $user->id,
+                ]);
+            }
+
+            DecreeHistory::create([
+                'decree_id' => $decree->id,
+                'user_id' => $user->id,
+                'action' => ! $isInternal ? DecreeStatus::ACTION_RESUBMITTED : DecreeStatus::ACTION_UPDATED,
+                'note' => "Lampiran pendukung \"{$deletedName}\" dihapus.",
+            ]);
+        });
+
+        return redirect()
+            ->route('decrees.edit', $decree)
+            ->with('success', "Lampiran \"{$deletedName}\" berhasil dihapus.");
+    }
+
+    /**
+     * Hapus SK (soft delete).
+     */
+    public function destroy(Decree $decree): RedirectResponse
+    {
+        Gate::authorize('delete', $decree);
+
+        $number = $decree->decree_number;
+        $decree->delete();
+
+        return redirect()
+            ->route('decrees.index')
+            ->with('success', "SK {$number} berhasil dihapus dari Repositori SK.");
+    }
+
+    /**
+     * Export daftar Repositori SK ke file Excel (.xlsx) sesuai hak akses & rentang tanggal.
+     */
+    public function export(Request $request, MailExcelExportService $exportService): StreamedResponse
+    {
+        Gate::authorize('export', Decree::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $isInternal = $user->isInternalUser();
+
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'category' => ['nullable', 'string', 'max:120'],
+            'bureau_id' => ['nullable', 'uuid'],
+            'validity' => ['nullable', 'string', 'in:all,active,inactive'],
+            'approval_status' => ['nullable', 'string', 'in:all,approved,pending_review,needs_revision'],
+            'confidentiality' => ['nullable', 'string', 'in:all,public,confidential'],
+            'search' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $dateFrom = trim((string) ($validated['date_from'] ?? ''));
+        $dateTo = trim((string) ($validated['date_to'] ?? ''));
+        $search = trim((string) ($validated['search'] ?? ''));
+        $category = trim((string) ($validated['category'] ?? ''));
+        $bureauId = trim((string) ($validated['bureau_id'] ?? ''));
+        $validity = (string) ($validated['validity'] ?? 'all');
+        $confidentiality = (string) ($validated['confidentiality'] ?? 'all');
+        $approvalStatus = (string) ($validated['approval_status'] ?? ($isInternal ? 'approved' : 'approved'));
+
+        $query = Decree::query()->visibleTo($user);
+
+        if ($approvalStatus !== 'all') {
+            $query->where('approval_status', $approvalStatus);
+        }
+
+        if ($dateFrom !== '') {
+            $query->whereDate('issued_date', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $query->whereDate('issued_date', '<=', $dateTo);
+        }
+
+        $this->applyFilters($query, $search, '', $category, $bureauId, $confidentiality, $validity);
+
+        $decrees = $query->with(['ownerBureau'])
+            ->withCount('attachments')
+            ->latest('issued_date')
+            ->latest('created_at')
+            ->get();
+
+        $periodLabel = 'Semua Tanggal';
+        if ($dateFrom !== '' && $dateTo !== '') {
+            $periodLabel = Carbon::parse($dateFrom)->format('d/m/Y').' s/d '.Carbon::parse($dateTo)->format('d/m/Y');
+        } elseif ($dateFrom !== '') {
+            $periodLabel = 'Mulai '.Carbon::parse($dateFrom)->format('d/m/Y');
+        } elseif ($dateTo !== '') {
+            $periodLabel = 'Sampai '.Carbon::parse($dateTo)->format('d/m/Y');
+        }
+
+        $filterParts = [];
+        if ($search !== '') {
+            $filterParts[] = "Pencarian: \"{$search}\"";
+        }
+        if ($category !== '') {
+            $filterParts[] = "Kategori: {$category}";
+        }
+        if ($validity === 'active') {
+            $filterParts[] = 'Status: Masih Berlaku';
+        } elseif ($validity === 'inactive') {
+            $filterParts[] = 'Status: Tidak Berlaku';
+        }
+        if ($approvalStatus !== 'all') {
+            $filterParts[] = 'Persetujuan: '.DecreeStatus::approvalLabel($approvalStatus);
+        }
+
+        return $exportService->exportDecrees($decrees, [
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'period_label' => $periodLabel,
+            'filter_summary' => implode(', ', $filterParts),
+        ]);
+    }
+
+    private function applyFilters(
+        Builder $query,
+        string $search,
+        string $year,
+        string $category,
+        string $bureauId,
+        string $confidentiality,
+        string $validity
+    ): void {
+        if ($search !== '') {
+            $query->where(function (Builder $q) use ($search): void {
+                $q->where('decree_number', 'like', "%{$search}%")
+                    ->orWhere('title', 'like', "%{$search}%")
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('signer_official', 'like', "%{$search}%")
+                    ->orWhere('summary', 'like', "%{$search}%")
+                    ->orWhereHas('ownerBureau', fn (Builder $bq) => $bq->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
+            });
+        }
+
+        if ($year !== '' && preg_match('/^\d{4}$/', $year)) {
+            $query->whereYear('issued_date', (int) $year);
+        }
+
+        if ($category !== '') {
+            $query->where('category', $category);
+        }
+
+        if ($bureauId !== '') {
+            $query->where(function (Builder $q) use ($bureauId): void {
+                $q->where('owner_bureau_id', $bureauId)
+                    ->orWhereHas('allowedBureaus', fn (Builder $bq) => $bq->where('bureaus.id', $bureauId));
+            });
+        }
+
+        if ($confidentiality === 'public') {
+            $query->where('is_confidential', false);
+        } elseif ($confidentiality === 'confidential') {
+            $query->where('is_confidential', true);
+        }
+
+        if ($validity === 'active') {
+            $today = now()->toDateString();
+            $query->where('validity_status', DecreeStatus::VALIDITY_ACTIVE)
+                ->where(function (Builder $q) use ($today): void {
+                    $q->whereNull('expired_date')
+                        ->orWhereDate('expired_date', '>=', $today);
+                });
+        } elseif ($validity === 'inactive') {
+            $today = now()->toDateString();
+            $query->where(function (Builder $q) use ($today): void {
+                $q->where('validity_status', '!=', DecreeStatus::VALIDITY_ACTIVE)
+                    ->orWhere(function (Builder $exp) use ($today): void {
+                        $exp->whereNotNull('expired_date')
+                            ->whereDate('expired_date', '<', $today);
+                    });
+            });
+        }
+    }
+
+    /**
+     * @param  array<int, UploadedFile>|UploadedFile  $files
+     */
+    private function storeExtraAttachments(Decree $decree, array|UploadedFile $files, User $user): void
+    {
+        $fileList = is_array($files) ? $files : [$files];
+
+        foreach ($fileList as $uploadedFile) {
+            if (! $uploadedFile instanceof UploadedFile || ! $uploadedFile->isValid()) {
+                continue;
+            }
+
+            $path = DocumentStorage::storeUploadedFile($uploadedFile, 'decrees/attachments');
+
+            $decree->attachments()->create([
+                'file_path' => $path,
+                'file_name' => $uploadedFile->getClientOriginalName(),
+                'file_size' => $uploadedFile->getSize() ?: null,
+                'mime_type' => $uploadedFile->getClientMimeType(),
+                'uploaded_by' => $user->id,
+            ]);
+        }
+    }
+
+    /**
+     * Tandai SK lama sebagai "Tidak Berlaku (Digantikan)" secara otomatis saat SK pengganti resmi terbit.
+     */
+    private function applySupersedeToReplacedDecree(Decree $newDecree, User $actor): void
+    {
+        if (blank($newDecree->replaces_decree_id)) {
+            return;
+        }
+
+        $oldDecree = Decree::find($newDecree->replaces_decree_id);
+        if (! $oldDecree || (string) $oldDecree->id === (string) $newDecree->id) {
+            return;
+        }
+
+        if ($oldDecree->validity_status === DecreeStatus::VALIDITY_SUPERSEDED) {
+            return;
+        }
+
+        $oldStatus = $oldDecree->validity_status;
+        $oldDecree->update([
+            'validity_status' => DecreeStatus::VALIDITY_SUPERSEDED,
+            'updated_by' => $actor->id,
+        ]);
+
+        DecreeHistory::create([
+            'decree_id' => $oldDecree->id,
+            'user_id' => $actor->id,
+            'action' => DecreeStatus::ACTION_SUPERSEDED,
+            'changes' => [
+                'validity_status' => [
+                    'old' => DecreeStatus::validityLabel($oldStatus),
+                    'new' => DecreeStatus::validityLabel(DecreeStatus::VALIDITY_SUPERSEDED),
+                ],
+            ],
+            'note' => "Otomatis ditandai tidak berlaku karena telah digantikan oleh SK {$newDecree->decree_number} ({$newDecree->title}).",
+        ]);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function captureDecreeSnapshot(Decree $decree): array
+    {
+        $allowedNames = $decree->allowedBureaus
+            ->pluck('name')
+            ->sort()
+            ->values()
+            ->implode(', ');
+
+        return [
+            'decree_number' => (string) $decree->decree_number,
+            'title' => (string) $decree->title,
+            'category' => (string) $decree->category,
+            'signer_official' => (string) ($decree->signer_official ?? '-'),
+            'issued_date' => $decree->issued_date ? $decree->issued_date->format('d/m/Y') : '-',
+            'effective_date' => $decree->effective_date ? $decree->effective_date->format('d/m/Y') : '-',
+            'expired_date' => $decree->expired_date ? $decree->expired_date->format('d/m/Y') : '-',
+            'summary' => (string) ($decree->summary ?? '-'),
+            'file_name' => (string) $decree->file_name,
+            'validity_status' => DecreeStatus::validityLabel($decree->validity_status),
+            'replaces_decree_id' => $decree->replacedDecree ? $decree->replacedDecree->decree_number : '-',
+            'is_confidential' => $decree->is_confidential ? 'Confidential (Rahasia)' : 'Terbuka (Semua Biro)',
+            'owner_bureau_id' => $decree->ownerBureau ? $decree->ownerBureau->name : 'Pusat / Sekretariat',
+            'allowed_bureaus' => $allowedNames !== '' ? $allowedNames : '-',
+        ];
+    }
+
+    /**
+     * @param  array<string, string>  $before
+     * @param  array<string, string>  $after
+     * @return array<string, array{old: string, new: string}>
+     */
+    private function diffSnapshots(array $before, array $after): array
+    {
+        $diff = [];
+        foreach ($after as $key => $newValue) {
+            $oldValue = $before[$key] ?? '-';
+            if ($oldValue !== $newValue) {
+                $diff[$key] = [
+                    'old' => $oldValue,
+                    'new' => $newValue,
+                ];
+            }
+        }
+
+        return $diff;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function availableCategories(): array
+    {
+        $existing = Decree::query()
+            ->whereNotNull('category')
+            ->distinct()
+            ->pluck('category')
+            ->map(fn ($v) => trim((string) $v))
+            ->filter()
+            ->all();
+
+        return array_values(array_unique(array_merge(DecreeStatus::defaultCategories(), $existing)));
+    }
+}

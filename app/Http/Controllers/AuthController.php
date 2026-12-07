@@ -50,6 +50,10 @@ class AuthController extends Controller
             $request->session()->regenerate();
             $request->session()->flash('first_login_beta_v2', true);
 
+            if ($user->hasRole(Roles::BIRO) && ! $user->hasAnyRole(Roles::internal())) {
+                return redirect()->route('decrees.index');
+            }
+
             return redirect()->intended(route('incoming-mails.index'));
         }
 

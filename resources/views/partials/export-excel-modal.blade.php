@@ -181,6 +181,32 @@
                                     <option value="REVISI">REVISI</option>
                                     <option value="RECEIVE">RECEIVE</option>
                                 </select>
+                            @elseif ($exportMode === 'decree')
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    <div>
+                                        <label for="export_validity" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                                            Status Masa Berlaku
+                                        </label>
+                                        <select id="export_validity" x-model="validity"
+                                            class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
+                                            <option value="all">Semua Status Berlaku</option>
+                                            <option value="active">Hanya Masih Berlaku</option>
+                                            <option value="inactive">Hanya Tidak Berlaku / Dicabut</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label for="export_approval" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                                            Status Persetujuan
+                                        </label>
+                                        <select id="export_approval" x-model="approvalStatus"
+                                            class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-xs font-semibold text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
+                                            <option value="approved">Hanya SK Terbit</option>
+                                            <option value="all">Semua Status Persetujuan</option>
+                                            <option value="pending_review">Hanya Menunggu Review</option>
+                                            <option value="needs_revision">Hanya Perlu Revisi</option>
+                                        </select>
+                                    </div>
+                                </div>
                             @else
                                 <label for="export_scope" class="block text-[11px] font-bold uppercase tracking-wider text-slate-600">
                                     Pilihan Sheet Laporan
@@ -243,6 +269,8 @@
                     dateTo: '',
                     progress: '',
                     scope: 'all',
+                    validity: 'all',
+                    approvalStatus: 'approved',
                     includePageFilters: true,
                     pageSearch: '',
                     pageExtraParams: {},
@@ -261,7 +289,9 @@
                             ? ['mail_number', 'received_date', 'sender', 'recipient', 'status', 'subject', 'outgoing_date', 'disposition_note', 'recipient_name']
                             : (this.mode === 'outgoing'
                                 ? ['status']
-                                : ['sender', 'recipient']);
+                                : (this.mode === 'decree'
+                                    ? ['category', 'bureau_id', 'confidentiality']
+                                    : ['sender', 'recipient']));
 
                         const extras = {};
                         extraKeys.forEach((key) => {
@@ -273,9 +303,15 @@
                         this.pageExtraParams = extras;
                         this.includePageFilters = true;
 
-                        // Sinkronkan filter progres awal dari URL
+                        // Sinkronkan filter progres / status awal dari URL
                         if (this.mode === 'incoming' || this.mode === 'outgoing') {
                             this.progress = (urlParams.get('progress') || '').trim();
+                        } else if (this.mode === 'decree') {
+                            this.validity = (urlParams.get('validity') || 'all').trim();
+                            const tabParam = (urlParams.get('tab') || 'catalog').trim();
+                            this.approvalStatus = tabParam === 'pending'
+                                ? 'pending_review'
+                                : (tabParam === 'revision' ? 'needs_revision' : 'approved');
                         } else {
                             this.scope = detail.scope || 'all';
                         }
@@ -438,6 +474,13 @@
                         if (this.mode === 'incoming' || this.mode === 'outgoing') {
                             if (this.progress) {
                                 params.set('progress', this.progress);
+                            }
+                        } else if (this.mode === 'decree') {
+                            if (this.validity) {
+                                params.set('validity', this.validity);
+                            }
+                            if (this.approvalStatus) {
+                                params.set('approval_status', this.approvalStatus);
                             }
                         } else if (this.mode === 'repository') {
                             if (this.scope) {

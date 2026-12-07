@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Services;
 
+use App\Models\Decree;
 use App\Models\IncomingMail;
 use App\Models\OutgoingMail;
+use App\Support\DecreeStatus;
 use App\Support\IncomingMailStatus;
 use App\Support\OutgoingMailStatus;
 use Illuminate\Support\Collection;
@@ -109,6 +111,88 @@ class MailExcelExportService
         $filename = (string) ($meta['filename'] ?? $this->buildFilename('repositori-arsip', $meta));
 
         return $this->streamSpreadsheet($spreadsheet, $filename);
+    }
+
+    /**
+     * Export daftar Repositori SK (Surat Keputusan) menjadi file .xlsx.
+     *
+     * @param  Collection<int, Decree>  $decrees
+     * @param  array<string, mixed>  $meta
+     */
+    public function exportDecrees(Collection $decrees, array $meta = []): StreamedResponse
+    {
+        $spreadsheet = $this->createSpreadsheet('Laporan Repositori SK Kampus');
+        $sheet = $spreadsheet->getActiveSheet();
+
+        $this->populateDecreeSheet($sheet, $decrees, $meta);
+
+        $filename = (string) ($meta['filename'] ?? $this->buildFilename('repositori-sk', $meta));
+
+        return $this->streamSpreadsheet($spreadsheet, $filename);
+    }
+
+    /**
+     * Isi worksheet Repositori SK.
+     *
+     * @param  Collection<int, Decree>  $decrees
+     * @param  array<string, mixed>  $meta
+     */
+    private function populateDecreeSheet(Worksheet $sheet, Collection $decrees, array $meta): void
+    {
+        $sheet->setTitle('Repositori SK');
+
+        $columns = [
+            ['header' => 'No.', 'width' => 6, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => false],
+            ['header' => 'Nomor SK', 'width' => 24, 'align' => Alignment::HORIZONTAL_LEFT, 'wrap' => false],
+            ['header' => 'Tentang / Judul SK', 'width' => 42, 'align' => Alignment::HORIZONTAL_LEFT, 'wrap' => true],
+            ['header' => 'Kategori', 'width' => 20, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => true],
+            ['header' => 'Pejabat Penandatangan', 'width' => 24, 'align' => Alignment::HORIZONTAL_LEFT, 'wrap' => true],
+            ['header' => 'Tanggal Ditetapkan', 'width' => 16, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => false],
+            ['header' => 'Tanggal Berlaku', 'width' => 16, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => false],
+            ['header' => 'Biro Pemilik', 'width' => 24, 'align' => Alignment::HORIZONTAL_LEFT, 'wrap' => true],
+            ['header' => 'Sifat Dokumen', 'width' => 20, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => true],
+            ['header' => 'Status Masa Berlaku', 'width' => 24, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => true],
+            ['header' => 'Status Persetujuan', 'width' => 18, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => false],
+            ['header' => 'Jumlah Lampiran', 'width' => 15, 'align' => Alignment::HORIZONTAL_CENTER, 'wrap' => false],
+        ];
+
+        $title = (string) ($meta['title'] ?? 'LAPORAN REPOSITORI SK KAMPUS');
+        $subtitle = $this->buildSubtitle($decrees->count(), $meta);
+
+        $this->renderHeaderBlock($sheet, $title, $subtitle, $columns);
+
+        $rowIndex = 5;
+        if ($decrees->isEmpty()) {
+            $this->renderEmptyRow($sheet, $rowIndex, count($columns));
+        } else {
+            foreach ($decrees->values() as $index => $decree) {
+                $confidentiality = $decree->is_confidential ? 'Confidential (Rahasia)' : 'Terbuka (Semua Biro)';
+                $ownerBureau = $decree->ownerBureau?->display_name ?? 'Pusat / Sekretariat';
+                $attachmentCount = $decree->relationLoaded('attachments')
+                    ? $decree->attachments->count()
+                    : (int) ($decree->attachments_count ?? 0);
+
+                $values = [
+                    ['value' => $index + 1, 'type' => DataType::TYPE_NUMERIC],
+                    ['value' => $this->textOrDash($decree->decree_number), 'type' => DataType::TYPE_STRING],
+                    ['value' => $this->textOrDash($decree->title), 'type' => DataType::TYPE_STRING],
+                    ['value' => $this->textOrDash($decree->category), 'type' => DataType::TYPE_STRING],
+                    ['value' => $this->textOrDash($decree->signer_official), 'type' => DataType::TYPE_STRING],
+                    ['value' => $decree->issued_date ? $decree->issued_date->format('d/m/Y') : '-', 'type' => DataType::TYPE_STRING],
+                    ['value' => $decree->effective_date ? $decree->effective_date->format('d/m/Y') : '-', 'type' => DataType::TYPE_STRING],
+                    ['value' => $ownerBureau, 'type' => DataType::TYPE_STRING],
+                    ['value' => $confidentiality, 'type' => DataType::TYPE_STRING],
+                    ['value' => $decree->effective_validity_label, 'type' => DataType::TYPE_STRING],
+                    ['value' => DecreeStatus::approvalLabel($decree->approval_status), 'type' => DataType::TYPE_STRING],
+                    ['value' => $attachmentCount, 'type' => DataType::TYPE_NUMERIC],
+                ];
+
+                $this->renderDataRow($sheet, $rowIndex, $values, $columns, $index % 2 === 1);
+                $rowIndex++;
+            }
+        }
+
+        $this->finalizeSheetLayout($sheet, $columns, max($rowIndex - 1, 5));
     }
 
     /**

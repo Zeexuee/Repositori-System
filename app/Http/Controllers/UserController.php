@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Bureau;
 use App\Models\User;
 use App\Support\Roles;
 use Illuminate\Http\RedirectResponse;
@@ -12,6 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Spatie\Permission\Models\Role;
 
 class UserController extends Controller
 {
@@ -22,7 +24,7 @@ class UserController extends Controller
     {
         Gate::authorize('viewAny', User::class);
 
-        $users = User::with('roles')->latest()->paginate(15);
+        $users = User::with(['roles', 'bureau'])->latest()->paginate(15);
 
         return view('users.index', compact('users'));
     }
@@ -34,7 +36,9 @@ class UserController extends Controller
     {
         Gate::authorize('create', User::class);
 
-        return view('users.create');
+        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+
+        return view('users.create', compact('bureaus'));
     }
 
     /**
@@ -49,12 +53,18 @@ class UserController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', 'string', 'min:8'],
             'role' => ['required', 'string', Rule::in(Roles::all())],
+            'bureau_id' => ['nullable', 'required_if:role,'.Roles::BIRO, 'uuid', 'exists:bureaus,id'],
+        ], [
+            'bureau_id.required_if' => 'Pilih unit Biro untuk pengguna dengan peran Biro.',
         ]);
+
+        Role::firstOrCreate(['name' => $validated['role'], 'guard_name' => 'web']);
 
         $user = User::create([
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => Hash::make($validated['password']),
+            'bureau_id' => $validated['role'] === Roles::BIRO ? ($validated['bureau_id'] ?? null) : null,
         ]);
 
         $user->assignRole($validated['role']);
@@ -71,7 +81,9 @@ class UserController extends Controller
     {
         Gate::authorize('update', $user);
 
-        return view('users.edit', compact('user'));
+        $bureaus = Bureau::orderBy('name')->get();
+
+        return view('users.edit', compact('user', 'bureaus'));
     }
 
     /**
@@ -86,16 +98,22 @@ class UserController extends Controller
             'email' => ['required', 'string', 'email', 'max:255', 'unique:users,email,'.$user->id],
             'password' => ['nullable', 'string', 'min:8'],
             'role' => ['required', 'string', Rule::in(Roles::all())],
+            'bureau_id' => ['nullable', 'required_if:role,'.Roles::BIRO, 'uuid', 'exists:bureaus,id'],
+        ], [
+            'bureau_id.required_if' => 'Pilih unit Biro untuk pengguna dengan peran Biro.',
         ]);
 
         $updateData = [
             'name' => $validated['name'],
             'email' => $validated['email'],
+            'bureau_id' => $validated['role'] === Roles::BIRO ? ($validated['bureau_id'] ?? null) : null,
         ];
 
         if (! empty($validated['password'])) {
             $updateData['password'] = Hash::make($validated['password']);
         }
+
+        Role::firstOrCreate(['name' => $validated['role'], 'guard_name' => 'web']);
 
         $user->update($updateData);
         $user->syncRoles([$validated['role']]);

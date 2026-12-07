@@ -14,7 +14,10 @@
     </div>
 
     <div class="max-w-2xl mx-auto bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-2xs">
-        <form action="{{ route('users.update', $user) }}" method="POST" class="space-y-4" x-data="{ loading: false }" @submit="loading = true">
+        @php
+            $currentRole = old('role', $user->getRoleNames()->first() ?? \App\Support\Roles::STAFF);
+        @endphp
+        <form action="{{ route('users.update', $user) }}" method="POST" class="space-y-4" x-data="{ loading: false, selectedRole: @js($currentRole) }" @submit="loading = true">
             @csrf
             @method('PUT')
 
@@ -66,14 +69,30 @@
                 <label for="role" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
                     Peran Sistem (Role) <span class="text-rose-500">*</span>
                 </label>
-                @php
-                    $currentRole = $user->getRoleNames()->first() ?? \App\Support\Roles::STAFF;
-                @endphp
-                <select name="role" id="role" required class="w-full px-4 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm text-slate-900 transition-all shadow-2xs">
-                    <option value="{{ \App\Support\Roles::STAFF }}" {{ old('role', $currentRole) === \App\Support\Roles::STAFF ? 'selected' : '' }}>Staf</option>
-                    <option value="{{ \App\Support\Roles::MASTER }}" {{ old('role', $currentRole) === \App\Support\Roles::MASTER ? 'selected' : '' }}>Direksi</option>
+                <select name="role" id="role" required x-model="selectedRole" class="w-full px-4 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm text-slate-900 transition-all shadow-2xs">
+                    <option value="{{ \App\Support\Roles::STAFF }}">Staf</option>
+                    <option value="{{ \App\Support\Roles::MASTER }}">Direksi</option>
+                    <option value="{{ \App\Support\Roles::BIRO }}">Biro (Akses Repositori SK)</option>
                 </select>
                 @error('role')
+                    <p class="text-xs text-rose-600 mt-1.5 font-medium">{{ $message }}</p>
+                @enderror
+            </div>
+
+            <div x-show="selectedRole === '{{ \App\Support\Roles::BIRO }}'" x-cloak>
+                <label for="bureau_id" class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                    Unit Biro <span class="text-rose-500">*</span>
+                </label>
+                <select name="bureau_id" id="bureau_id" :required="selectedRole === '{{ \App\Support\Roles::BIRO }}'"
+                    class="w-full px-4 py-2.5 bg-slate-50/50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-slate-900 focus:border-slate-900 text-sm text-slate-900 transition-all shadow-2xs">
+                    <option value="">-- Pilih Unit Biro --</option>
+                    @foreach ($bureaus as $bureau)
+                        <option value="{{ $bureau->id }}" {{ old('bureau_id', $user->bureau_id) === $bureau->id ? 'selected' : '' }}>
+                            {{ $bureau->display_name }}
+                        </option>
+                    @endforeach
+                </select>
+                @error('bureau_id')
                     <p class="text-xs text-rose-600 mt-1.5 font-medium">{{ $message }}</p>
                 @enderror
             </div>

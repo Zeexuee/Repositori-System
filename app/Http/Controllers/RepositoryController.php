@@ -10,6 +10,7 @@ use App\Services\MailExcelExportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -20,6 +21,8 @@ class RepositoryController extends Controller
      */
     public function index(Request $request): View|JsonResponse
     {
+        Gate::authorize('viewAny', IncomingMail::class);
+
         $validated = $request->validate([
             'month' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
             'search' => ['nullable', 'string', 'max:200'],
@@ -227,6 +230,8 @@ class RepositoryController extends Controller
      */
     public function export(Request $request, MailExcelExportService $exportService): StreamedResponse
     {
+        Gate::authorize('viewAny', IncomingMail::class);
+
         $validated = $request->validate([
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],

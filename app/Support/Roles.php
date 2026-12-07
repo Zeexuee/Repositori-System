@@ -16,12 +16,24 @@ final class Roles
 
     public const MASTER = 'master';
 
+    public const BIRO = 'biro';
+
     /**
      * All roles recognised by the application.
      *
      * @return array<int, string>
      */
     public static function all(): array
+    {
+        return [self::STAFF, self::MASTER, self::BIRO];
+    }
+
+    /**
+     * Roles that have internal secretariat/executive access (Incoming & Outgoing mails, SK review).
+     *
+     * @return array<int, string>
+     */
+    public static function internal(): array
     {
         return [self::STAFF, self::MASTER];
     }
@@ -36,6 +48,7 @@ final class Roles
         return [
             self::STAFF => 'Staf',
             self::MASTER => 'Direksi',
+            self::BIRO => 'Biro',
         ];
     }
 

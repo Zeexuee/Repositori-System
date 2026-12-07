@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Support\Roles;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -25,6 +27,7 @@ class User extends Authenticatable
         'name',
         'email',
         'password',
+        'bureau_id',
     ];
 
     /**
@@ -64,6 +67,24 @@ class User extends Authenticatable
     public function receivedDispositions(): HasMany
     {
         return $this->hasMany(MailDisposition::class, 'receiver_id');
+    }
+
+    /**
+     * Bureau/unit assigned to this user (for Biro role accounts).
+     */
+    public function bureau(): BelongsTo
+    {
+        return $this->belongsTo(Bureau::class, 'bureau_id');
+    }
+
+    public function isBiro(): bool
+    {
+        return $this->hasRole(Roles::BIRO);
+    }
+
+    public function isInternalUser(): bool
+    {
+        return $this->hasAnyRole(Roles::internal());
     }
 
     /**

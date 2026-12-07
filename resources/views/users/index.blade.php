@@ -8,7 +8,10 @@
             <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Manajemen Pengguna</h1>
             <p class="text-xs text-slate-500 mt-1"></p>
         </div>
-        <div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{{ route('bureaus.index') }}" class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition-all shadow-2xs inline-flex items-center">
+                <span>Kelola Biro & Akun Biro</span>
+            </a>
             <a href="{{ route('users.create') }}" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs inline-flex items-center">
                 <span>Tambah Pengguna Baru</span>
             </a>
@@ -57,6 +60,9 @@
                                     <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
                                         {{ \App\Support\Roles::label($roleName) }}
                                     </span>
+                                @endif
+                                @if ($user->bureau)
+                                    <span class="block text-[11px] text-slate-500 mt-1 font-medium">{{ $user->bureau->display_name }}</span>
                                 @endif
                             </td>
                             <td class="py-3 px-4 text-slate-500 font-medium">

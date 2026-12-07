@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
+use App\Models\Decree;
+use App\Models\DecreeAttachment;
+use App\Models\DecreeHistory;
 use App\Models\IncomingMail;
 use App\Models\IncomingMailAttachment;
 use App\Models\IncomingMailDispositionRecipient;
@@ -38,11 +41,14 @@ class DocumentDownloadController extends Controller
 
         $incomingMail = $this->findIncomingMail($path);
         $outgoingMail = $incomingMail === null ? $this->findOutgoingMail($path) : null;
+        $decree = ($incomingMail === null && $outgoingMail === null) ? $this->findDecree($path) : null;
 
         if ($incomingMail !== null) {
             Gate::authorize('view', $incomingMail);
         } elseif ($outgoingMail !== null) {
             Gate::authorize('view', $outgoingMail);
+        } elseif ($decree !== null) {
+            Gate::authorize('view', $decree);
         } else {
             abort(404, 'Dokumen tidak ditemukan.');
         }
@@ -115,5 +121,22 @@ class DocumentDownloadController extends Controller
         }
 
         return OutgoingMailFileHistory::where('file_path', $path)->first()?->outgoingMail;
+    }
+
+    private function findDecree(string $path): ?Decree
+    {
+        $decree = Decree::where('file_path', $path)->first();
+
+        if ($decree !== null) {
+            return $decree;
+        }
+
+        $attachment = DecreeAttachment::where('file_path', $path)->first();
+
+        if ($attachment !== null) {
+            return $attachment->decree;
+        }
+
+        return DecreeHistory::where('previous_file_path', $path)->first()?->decree;
     }
 }
