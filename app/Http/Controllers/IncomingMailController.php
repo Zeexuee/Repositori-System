@@ -11,9 +11,12 @@ use App\Models\IncomingMail;
 use App\Models\IncomingMailAttachment;
 use App\Models\User;
 use App\Services\IncomingMailStatusTransitionService;
+use App\Services\MailExcelExportService;
 use App\Support\DocumentStorage;
 use App\Support\IncomingMailStatus;
 use App\Support\MailRecipient;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -21,6 +24,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class IncomingMailController extends Controller
 {
@@ -150,89 +154,7 @@ class IncomingMailController extends Controller
         Gate::authorize('viewAny', IncomingMail::class);
 
         $query = IncomingMail::query();
-
-        // Pencarian Cepat Global (mencakup semua kolom)
-        if ($request->filled('search')) {
-            $search = trim((string) $request->input('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('mail_number', 'like', "%{$search}%")
-                    ->orWhere('received_date', 'like', "%{$search}%")
-                    ->orWhere('sender', 'like', "%{$search}%")
-                    ->orWhere('recipient', 'like', "%{$search}%")
-                    ->orWhere('progress', 'like', "%{$search}%")
-                    ->orWhere('status', 'like', "%{$search}%")
-                    ->orWhere('subject', 'like', "%{$search}%")
-                    ->orWhere('outgoing_date', 'like', "%{$search}%")
-                    ->orWhere('disposition_note', 'like', "%{$search}%")
-                    ->orWhere('recipient_name', 'like', "%{$search}%")
-                    ->orWhere('receipt_number', 'like', "%{$search}%");
-            });
-        }
-
-        // Pencarian / Filter Spesifik:
-        // 1. Nomor Surat
-        if ($request->filled('mail_number')) {
-            $query->where('mail_number', 'like', '%'.trim((string) $request->input('mail_number')).'%');
-        }
-
-        // 2. Tanggal (Tanggal Masuk)
-        if ($request->filled('received_date')) {
-            $query->whereDate('received_date', $request->input('received_date'));
-        }
-
-        // 3. Dari (Biro Pengirim)
-        if ($request->filled('sender')) {
-            $query->where('sender', 'like', '%'.trim((string) $request->input('sender')).'%');
-        }
-
-        // 4. Kepada
-        if ($request->filled('recipient')) {
-            $query->where('recipient', 'like', '%'.trim((string) $request->input('recipient')).'%');
-        }
-
-        // 5. Progres (SOP Workflow)
-        if ($request->filled('progress')) {
-            $progress = IncomingMailStatus::canonical($request->input('progress'))
-                ?? strtoupper(trim((string) $request->input('progress')));
-            $query->where('progress', $progress);
-
-            if ($progress === IncomingMailStatus::DRAFT) {
-                $query->whereIn('id', function ($q) {
-                    $q->selectRaw('MIN(id)')
-                        ->from('incoming_mails')
-                        ->where('progress', IncomingMailStatus::DRAFT)
-                        ->groupBy('batch_id');
-                });
-                $query->with('batchItems');
-            }
-        } else {
-            $query->where('progress', '!=', IncomingMailStatus::DRAFT);
-        }
-
-        // 5b. Status (Inputan Admin)
-        if ($request->filled('status')) {
-            $query->where('status', 'like', '%'.trim((string) $request->input('status')).'%');
-        }
-
-        // 6. Perihal
-        if ($request->filled('subject')) {
-            $query->where('subject', 'like', '%'.trim((string) $request->input('subject')).'%');
-        }
-
-        // 7. Tanggal Keluar
-        if ($request->filled('outgoing_date')) {
-            $query->whereDate('outgoing_date', $request->input('outgoing_date'));
-        }
-
-        // 8. Disposisi
-        if ($request->filled('disposition_note')) {
-            $query->where('disposition_note', 'like', '%'.trim((string) $request->input('disposition_note')).'%');
-        }
-
-        // 9. Nama Penerima
-        if ($request->filled('recipient_name')) {
-            $query->where('recipient_name', 'like', '%'.trim((string) $request->input('recipient_name')).'%');
-        }
+        $this->applyListFilters($query, $request, false);
 
         // Lazy load (infinite scroll): halaman penuh selalu dimulai dari blok pertama,
         // blok berikutnya diambil lewat AJAX dengan parameter `page`. `per_page` dipakai
@@ -272,6 +194,174 @@ class IncomingMailController extends Controller
         }
 
         return view('incoming-mails.index', compact('incomingMails'));
+    }
+
+    /**
+     * Export daftar Surat Masuk ke file Excel (.xlsx) sesuai rentang waktu & filter.
+     */
+    public function export(Request $request, MailExcelExportService $exportService): StreamedResponse
+    {
+        Gate::authorize('viewAny', IncomingMail::class);
+
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'progress' => ['nullable', 'string', 'max:50'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'mail_number' => ['nullable', 'string', 'max:255'],
+            'received_date' => ['nullable', 'date'],
+            'sender' => ['nullable', 'string', 'max:255'],
+            'recipient' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'string', 'max:255'],
+            'subject' => ['nullable', 'string', 'max:255'],
+            'outgoing_date' => ['nullable', 'date'],
+            'disposition_note' => ['nullable', 'string', 'max:255'],
+            'recipient_name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $query = IncomingMail::query();
+        $this->applyListFilters($query, $request, true);
+
+        $dateFrom = trim((string) ($validated['date_from'] ?? ''));
+        $dateTo = trim((string) ($validated['date_to'] ?? ''));
+
+        if ($dateFrom !== '') {
+            $query->whereDate('received_date', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $query->whereDate('received_date', '<=', $dateTo);
+        }
+
+        $mails = $query->with(['returnRecipients', 'dispositionRecipients', 'attachments'])
+            ->latest('received_date')
+            ->orderByDesc('id')
+            ->get();
+
+        $periodLabel = $this->formatPeriodLabel($dateFrom, $dateTo);
+        $filterParts = [];
+
+        if ($request->filled('search')) {
+            $filterParts[] = 'Pencarian: "'.trim((string) $request->input('search')).'"';
+        }
+
+        $rawProgress = trim((string) $request->input('progress', ''));
+        if ($rawProgress === 'ALL_WITH_DRAFT') {
+            $filterParts[] = 'Progres: Semua (Termasuk Draft)';
+        } elseif ($rawProgress !== '') {
+            $canonical = IncomingMailStatus::canonical($rawProgress) ?? strtoupper($rawProgress);
+            $filterParts[] = 'Progres: '.IncomingMailStatus::label($canonical);
+        }
+
+        if ($request->filled('status')) {
+            $filterParts[] = 'Status: '.trim((string) $request->input('status'));
+        }
+
+        return $exportService->exportIncomingMails($mails, [
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'period_label' => $periodLabel,
+            'filter_summary' => implode(', ', $filterParts),
+        ]);
+    }
+
+    /**
+     * Terapkan filter pencarian & kolom untuk halaman daftar maupun export Surat Masuk.
+     */
+    private function applyListFilters(Builder $query, Request $request, bool $forExport): void
+    {
+        // Pencarian Cepat Global (mencakup semua kolom)
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('mail_number', 'like', "%{$search}%")
+                    ->orWhere('received_date', 'like', "%{$search}%")
+                    ->orWhere('sender', 'like', "%{$search}%")
+                    ->orWhere('recipient', 'like', "%{$search}%")
+                    ->orWhere('progress', 'like', "%{$search}%")
+                    ->orWhere('status', 'like', "%{$search}%")
+                    ->orWhere('subject', 'like', "%{$search}%")
+                    ->orWhere('outgoing_date', 'like', "%{$search}%")
+                    ->orWhere('disposition_note', 'like', "%{$search}%")
+                    ->orWhere('recipient_name', 'like', "%{$search}%")
+                    ->orWhere('receipt_number', 'like', "%{$search}%");
+            });
+        }
+
+        // Pencarian / Filter Spesifik:
+        if ($request->filled('mail_number')) {
+            $query->where('mail_number', 'like', '%'.trim((string) $request->input('mail_number')).'%');
+        }
+
+        if ($request->filled('received_date')) {
+            $query->whereDate('received_date', $request->input('received_date'));
+        }
+
+        if ($request->filled('sender')) {
+            $query->where('sender', 'like', '%'.trim((string) $request->input('sender')).'%');
+        }
+
+        if ($request->filled('recipient')) {
+            $query->where('recipient', 'like', '%'.trim((string) $request->input('recipient')).'%');
+        }
+
+        // Progres (SOP Workflow)
+        $rawProgress = trim((string) $request->input('progress', ''));
+        if ($forExport && strtoupper($rawProgress) === 'ALL_WITH_DRAFT') {
+            // Sertakan seluruh dokumen termasuk DRAFT.
+        } elseif ($rawProgress !== '') {
+            $progress = IncomingMailStatus::canonical($rawProgress) ?? strtoupper($rawProgress);
+            $query->where('progress', $progress);
+
+            if (! $forExport && $progress === IncomingMailStatus::DRAFT) {
+                $query->whereIn('id', function ($q) {
+                    $q->selectRaw('MIN(id)')
+                        ->from('incoming_mails')
+                        ->where('progress', IncomingMailStatus::DRAFT)
+                        ->groupBy('batch_id');
+                });
+                $query->with('batchItems');
+            }
+        } else {
+            $query->where('progress', '!=', IncomingMailStatus::DRAFT);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', 'like', '%'.trim((string) $request->input('status')).'%');
+        }
+
+        if ($request->filled('subject')) {
+            $query->where('subject', 'like', '%'.trim((string) $request->input('subject')).'%');
+        }
+
+        if ($request->filled('outgoing_date')) {
+            $query->whereDate('outgoing_date', $request->input('outgoing_date'));
+        }
+
+        if ($request->filled('disposition_note')) {
+            $query->where('disposition_note', 'like', '%'.trim((string) $request->input('disposition_note')).'%');
+        }
+
+        if ($request->filled('recipient_name')) {
+            $query->where('recipient_name', 'like', '%'.trim((string) $request->input('recipient_name')).'%');
+        }
+    }
+
+    private function formatPeriodLabel(string $dateFrom, string $dateTo): string
+    {
+        if ($dateFrom !== '' && $dateTo !== '') {
+            return Carbon::parse($dateFrom)->format('d/m/Y').' s/d '.Carbon::parse($dateTo)->format('d/m/Y');
+        }
+
+        if ($dateFrom !== '') {
+            return 'Mulai '.Carbon::parse($dateFrom)->format('d/m/Y');
+        }
+
+        if ($dateTo !== '') {
+            return 'Sampai '.Carbon::parse($dateTo)->format('d/m/Y');
+        }
+
+        return 'Semua Tanggal';
     }
 
     /**

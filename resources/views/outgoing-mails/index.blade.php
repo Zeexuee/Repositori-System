@@ -723,6 +723,12 @@
                     </div>
                 </div>
 
+                <!-- Tombol Export Excel -->
+                <button type="button" @click="$dispatch('open-export-excel-modal', { search: searchQuery })"
+                    class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border-slate-300 shadow-2xs text-xs font-bold rounded-xl transition-all border cursor-pointer">
+                    <span>Export Excel</span>
+                </button>
+
                 <!-- Tombol Select / Batal Select -->
                 <button type="button" @click="toggleSelectionMode()"
                     :class="isSelectionMode ? 'bg-slate-900 text-white border-slate-900 shadow-xs' : 'bg-white hover:bg-slate-50 text-slate-700 border-slate-300 shadow-2xs'"
@@ -897,6 +903,13 @@
             </p>
         </div>
     </div>
+
+    @include('partials.export-excel-modal', [
+        'exportUrl' => route('outgoing-mails.export'),
+        'title' => 'Export Excel — Surat Keluar',
+        'dateBasisNote' => 'Rentang waktu disaring berdasarkan Tanggal Dibuat dokumen.',
+        'mode' => 'outgoing',
+    ])
 
     <script>
         function outgoingMailSelector() {
@@ -1780,7 +1793,8 @@
 
                 handleGlobalKeydown(event) {
                     if (this.showConfirmModal || this.showRevisionModal || this.showReturnModal || 
-                        this.showReceiptPreviewModal || this.showUploadAttachmentModal) {
+                        this.showReceiptPreviewModal || this.showUploadAttachmentModal ||
+                        document.body.dataset.exportModalOpen === 'true') {
                         return;
                     }
 

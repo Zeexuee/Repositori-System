@@ -6,10 +6,12 @@ namespace App\Http\Controllers;
 
 use App\Models\IncomingMail;
 use App\Models\OutgoingMail;
+use App\Services\MailExcelExportService;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class RepositoryController extends Controller
 {
@@ -217,6 +219,146 @@ class RepositoryController extends Controller
             'activeMonthData' => $activeMonthData,
             'sendersList' => $sendersList,
             'recipientsList' => $recipientsList,
+        ]);
+    }
+
+    /**
+     * Export Repositori Arsip Dokumen ke file Excel (.xlsx) dengan 2 sheet (Surat Masuk & Surat Keluar).
+     */
+    public function export(Request $request, MailExcelExportService $exportService): StreamedResponse
+    {
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'month' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
+            'scope' => ['nullable', 'string', 'in:all,incoming,outgoing'],
+            'search' => ['nullable', 'string', 'max:200'],
+            'sender' => ['nullable', 'string', 'max:255'],
+            'recipient' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $scope = (string) ($validated['scope'] ?? 'all');
+        $month = trim((string) ($validated['month'] ?? ''));
+        $dateFrom = trim((string) ($validated['date_from'] ?? ''));
+        $dateTo = trim((string) ($validated['date_to'] ?? ''));
+        $search = trim((string) ($validated['search'] ?? ''));
+        $sender = trim((string) ($validated['sender'] ?? ''));
+        $recipient = trim((string) ($validated['recipient'] ?? ''));
+
+        if ($dateFrom === '' && $dateTo === '' && $month !== '') {
+            $monthStart = Carbon::parse($month.'-01');
+            $dateFrom = $monthStart->toDateString();
+            $dateTo = $monthStart->copy()->endOfMonth()->toDateString();
+        }
+
+        $incomingMails = collect();
+        if ($scope !== 'outgoing') {
+            $incomingQuery = IncomingMail::query();
+
+            if ($dateFrom !== '') {
+                $incomingQuery->whereDate('received_date', '>=', $dateFrom);
+            }
+            if ($dateTo !== '') {
+                $incomingQuery->whereDate('received_date', '<=', $dateTo);
+            }
+            if ($search !== '') {
+                $incomingQuery->where(function ($query) use ($search) {
+                    $query->where('mail_number', 'like', "%{$search}%")
+                        ->orWhere('received_date', 'like', "%{$search}%")
+                        ->orWhere('sender', 'like', "%{$search}%")
+                        ->orWhere('recipient', 'like', "%{$search}%")
+                        ->orWhere('progress', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhere('subject', 'like', "%{$search}%")
+                        ->orWhere('outgoing_date', 'like', "%{$search}%")
+                        ->orWhere('disposition_note', 'like', "%{$search}%")
+                        ->orWhere('recipient_name', 'like', "%{$search}%")
+                        ->orWhere('receipt_number', 'like', "%{$search}%");
+                });
+            }
+            if ($sender !== '') {
+                $incomingQuery->where('sender', 'like', "%{$sender}%");
+            }
+            if ($recipient !== '') {
+                $incomingQuery->where('recipient', 'like', "%{$recipient}%");
+            }
+
+            $incomingMails = $incomingQuery->with(['returnRecipients', 'dispositionRecipients', 'attachments'])
+                ->latest('received_date')
+                ->orderByDesc('id')
+                ->get();
+        }
+
+        $outgoingMails = collect();
+        if ($scope !== 'incoming') {
+            $outgoingQuery = OutgoingMail::query();
+
+            if ($dateFrom !== '') {
+                $outgoingQuery->whereDate('created_at', '>=', $dateFrom);
+            }
+            if ($dateTo !== '') {
+                $outgoingQuery->whereDate('created_at', '<=', $dateTo);
+            }
+            if ($search !== '') {
+                $outgoingQuery->where(function ($query) use ($search) {
+                    $query->where('mail_number', 'like', "%{$search}%")
+                        ->orWhere('created_at', 'like', "%{$search}%")
+                        ->orWhere('subject', 'like', "%{$search}%")
+                        ->orWhere('disposition_note', 'like', "%{$search}%")
+                        ->orWhere('recipient', 'like', "%{$search}%")
+                        ->orWhere('progress', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('creator', function ($creatorQuery) use ($search) {
+                            $creatorQuery->where('name', 'like', "%{$search}%");
+                        });
+                });
+            }
+            if ($sender !== '') {
+                $outgoingQuery->whereHas('creator', function ($query) use ($sender) {
+                    $query->where('name', 'like', "%{$sender}%");
+                });
+            }
+            if ($recipient !== '') {
+                $outgoingQuery->where('recipient', 'like', "%{$recipient}%");
+            }
+
+            $outgoingMails = $outgoingQuery->with([
+                'creator',
+                'returnRecipients' => fn ($q) => $q->orderBy('sort_order'),
+                'attachments',
+            ])
+                ->latest('created_at')
+                ->orderByDesc('id')
+                ->get();
+        }
+
+        $periodLabel = 'Semua Tanggal';
+        if ($dateFrom !== '' && $dateTo !== '') {
+            $periodLabel = Carbon::parse($dateFrom)->format('d/m/Y').' s/d '.Carbon::parse($dateTo)->format('d/m/Y');
+        } elseif ($dateFrom !== '') {
+            $periodLabel = 'Mulai '.Carbon::parse($dateFrom)->format('d/m/Y');
+        } elseif ($dateTo !== '') {
+            $periodLabel = 'Sampai '.Carbon::parse($dateTo)->format('d/m/Y');
+        }
+
+        $filterParts = [];
+        if ($search !== '') {
+            $filterParts[] = "Pencarian: \"{$search}\"";
+        }
+        if ($sender !== '') {
+            $filterParts[] = "Pengirim/Pembuat: {$sender}";
+        }
+        if ($recipient !== '') {
+            $filterParts[] = "Penerima: {$recipient}";
+        }
+
+        return $exportService->exportRepositoryArchive($incomingMails, $outgoingMails, [
+            'scope' => $scope,
+            'month' => $month,
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'period_label' => $periodLabel,
+            'filter_summary' => implode(', ', $filterParts),
         ]);
     }
 }

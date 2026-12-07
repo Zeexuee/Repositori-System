@@ -9,17 +9,21 @@ use App\Http\Requests\UpdateOutgoingMailRequest;
 use App\Models\OutgoingMail;
 use App\Models\OutgoingMailAttachment;
 use App\Models\OutgoingMailFileHistory;
+use App\Services\MailExcelExportService;
 use App\Services\OutgoingMailStatusTransitionService;
 use App\Support\DocumentStorage;
 use App\Support\MailRecipient;
 use App\Support\OutgoingMailNumber;
 use App\Support\OutgoingMailStatus;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class OutgoingMailController extends Controller
 {
@@ -41,27 +45,7 @@ class OutgoingMailController extends Controller
         Gate::authorize('viewAny', OutgoingMail::class);
 
         $query = OutgoingMail::query();
-
-        if ($request->filled('search')) {
-            $search = trim((string) $request->input('search'));
-            $query->where(function ($q) use ($search) {
-                $q->where('mail_number', 'like', "%{$search}%")
-                    ->orWhere('subject', 'like', "%{$search}%")
-                    ->orWhere('recipient', 'like', "%{$search}%")
-                    ->orWhere('progress', 'like', "%{$search}%")
-                    ->orWhere('status', 'like', "%{$search}%");
-            });
-        }
-
-        if ($request->filled('progress')) {
-            $progress = OutgoingMailStatus::canonical($request->input('progress'))
-                ?? strtoupper(trim((string) $request->input('progress')));
-            $query->where('progress', $progress);
-        }
-
-        if ($request->filled('status')) {
-            $query->where('status', 'like', '%'.trim((string) $request->input('status')).'%');
-        }
+        $this->applyListFilters($query, $request);
 
         // Lazy load (infinite scroll): halaman penuh selalu dimulai dari blok pertama,
         // blok berikutnya diambil lewat AJAX dengan parameter `page`. `per_page` dipakai
@@ -97,6 +81,110 @@ class OutgoingMailController extends Controller
         }
 
         return view('outgoing-mails.index', compact('outgoingMails'));
+    }
+
+    /**
+     * Export daftar Surat Keluar ke file Excel (.xlsx) sesuai rentang waktu & filter.
+     */
+    public function export(Request $request, MailExcelExportService $exportService): StreamedResponse
+    {
+        Gate::authorize('viewAny', OutgoingMail::class);
+
+        $validated = $request->validate([
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
+            'progress' => ['nullable', 'string', 'max:50'],
+            'search' => ['nullable', 'string', 'max:255'],
+            'status' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $query = OutgoingMail::query();
+        $this->applyListFilters($query, $request);
+
+        $dateFrom = trim((string) ($validated['date_from'] ?? ''));
+        $dateTo = trim((string) ($validated['date_to'] ?? ''));
+
+        if ($dateFrom !== '') {
+            $query->whereDate('created_at', '>=', $dateFrom);
+        }
+
+        if ($dateTo !== '') {
+            $query->whereDate('created_at', '<=', $dateTo);
+        }
+
+        $mails = $query->with([
+            'creator',
+            'returnRecipients' => fn ($q) => $q->orderBy('sort_order'),
+            'attachments',
+        ])
+            ->latest('created_at')
+            ->orderByDesc('id')
+            ->get();
+
+        $periodLabel = $this->formatPeriodLabel($dateFrom, $dateTo);
+        $filterParts = [];
+
+        if ($request->filled('search')) {
+            $filterParts[] = 'Pencarian: "'.trim((string) $request->input('search')).'"';
+        }
+
+        if ($request->filled('progress')) {
+            $canonical = OutgoingMailStatus::canonical($request->input('progress'))
+                ?? strtoupper(trim((string) $request->input('progress')));
+            $filterParts[] = 'Progres: '.OutgoingMailStatus::label($canonical);
+        }
+
+        if ($request->filled('status')) {
+            $filterParts[] = 'Status: '.trim((string) $request->input('status'));
+        }
+
+        return $exportService->exportOutgoingMails($mails, [
+            'date_from' => $dateFrom,
+            'date_to' => $dateTo,
+            'period_label' => $periodLabel,
+            'filter_summary' => implode(', ', $filterParts),
+        ]);
+    }
+
+    private function applyListFilters(Builder $query, Request $request): void
+    {
+        if ($request->filled('search')) {
+            $search = trim((string) $request->input('search'));
+            $query->where(function ($q) use ($search) {
+                $q->where('mail_number', 'like', "%{$search}%")
+                    ->orWhere('subject', 'like', "%{$search}%")
+                    ->orWhere('recipient', 'like', "%{$search}%")
+                    ->orWhere('progress', 'like', "%{$search}%")
+                    ->orWhere('status', 'like', "%{$search}%");
+            });
+        }
+
+        if ($request->filled('progress')) {
+            $progress = OutgoingMailStatus::canonical($request->input('progress'))
+                ?? strtoupper(trim((string) $request->input('progress')));
+            $query->where('progress', $progress);
+        }
+
+        if ($request->filled('status')) {
+            $query->where('status', 'like', '%'.trim((string) $request->input('status')).'%');
+        }
+    }
+
+    private function formatPeriodLabel(string $dateFrom, string $dateTo): string
+    {
+        if ($dateFrom !== '' && $dateTo !== '') {
+            return Carbon::parse($dateFrom)->format('d/m/Y').' s/d '.Carbon::parse($dateTo)->format('d/m/Y');
+        }
+
+        if ($dateFrom !== '') {
+            return 'Mulai '.Carbon::parse($dateFrom)->format('d/m/Y');
+        }
+
+        if ($dateTo !== '') {
+            return 'Sampai '.Carbon::parse($dateTo)->format('d/m/Y');
+        }
+
+        return 'Semua Tanggal';
     }
 
     /**

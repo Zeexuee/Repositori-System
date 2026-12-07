@@ -7,14 +7,19 @@
         <div>
             <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Repositori Arsip Dokumen</h1>
         </div>
-        @if ($selectedMonth)
-            <div class="mt-2 sm:mt-0">
+        <div class="mt-2 sm:mt-0 flex flex-wrap items-center gap-2.5">
+            <button type="button"
+                onclick="window.dispatchEvent(new CustomEvent('open-export-excel-modal', { detail: { search: document.querySelector('input[name=\'search\']')?.value || '' } }))"
+                class="w-full sm:w-auto text-center inline-flex items-center justify-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl transition-all border border-slate-300 shadow-2xs cursor-pointer">
+                Export Excel
+            </button>
+            @if ($selectedMonth)
                 <a href="{{ route('repository.index') }}"
                     class="w-full sm:w-auto text-center inline-flex items-center justify-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold rounded-xl transition-all border border-slate-200 shadow-xs">
                     Kembali ke Semua Bulan
                 </a>
-            </div>
-        @endif
+            @endif
+        </div>
     </div>
 
     @if ($activeMonthData)
@@ -102,6 +107,15 @@
             @endforeach
         </div>
     @endif
+
+    @include('partials.export-excel-modal', [
+        'exportUrl' => route('repository.export'),
+        'title' => 'Export Excel — Repositori Arsip',
+        'dateBasisNote' => 'Rentang waktu disaring berdasarkan Tanggal Masuk (Surat Masuk) dan Tanggal Dibuat (Surat Keluar).',
+        'mode' => 'repository',
+        'defaultMonth' => $selectedMonth,
+        'defaultMonthLabel' => $activeMonthData['label'] ?? null,
+    ])
 @endsection
 
 @push('scripts')

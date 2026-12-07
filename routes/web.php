@@ -35,6 +35,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Repositori Dokumen (Card Per Bulan)
     Route::get('/repository', [RepositoryController::class, 'index'])->name('repository.index');
+    Route::get('/repository/export', [RepositoryController::class, 'export'])->name('repository.export');
 
     // Daftar riwayat combobox registrasi on-the-fly (hapus / daftarkan ulang secara permanen)
     Route::post('/mail-options/remove', [MailOptionController::class, 'destroy'])->name('mail-options.destroy');
@@ -50,6 +51,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/incoming-mails/{incomingMail}/attachments', [IncomingMailController::class, 'getAttachments'])->name('incoming-mails.attachments.index');
     Route::post('/incoming-mails/{incomingMail}/attachments', [IncomingMailController::class, 'storeAttachments'])->name('incoming-mails.attachments.store');
     Route::delete('/incoming-mails/{incomingMail}/attachments/{attachment}', [IncomingMailController::class, 'destroyAttachment'])->name('incoming-mails.attachments.destroy');
+    Route::get('/incoming-mails/export', [IncomingMailController::class, 'export'])->name('incoming-mails.export');
     Route::resource('incoming-mails', IncomingMailController::class);
 
     // Alur Status & Penerimaan Surat Keluar
@@ -59,6 +61,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/outgoing-mails/{outgoingMail}/attachments', [OutgoingMailController::class, 'getAttachments'])->name('outgoing-mails.attachments.index');
     Route::post('/outgoing-mails/{outgoingMail}/attachments', [OutgoingMailController::class, 'storeAttachments'])->name('outgoing-mails.attachments.store');
     Route::delete('/outgoing-mails/{outgoingMail}/attachments/{attachment}', [OutgoingMailController::class, 'destroyAttachment'])->name('outgoing-mails.attachments.destroy');
+    Route::get('/outgoing-mails/export', [OutgoingMailController::class, 'export'])->name('outgoing-mails.export');
     Route::resource('outgoing-mails', OutgoingMailController::class);
 
     // Jejak Audit
