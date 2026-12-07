@@ -6,7 +6,6 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreIncomingMailRequest;
 use App\Http\Requests\UpdateIncomingMailRequest;
-use App\Jobs\ProcessOcrJob;
 use App\Models\IncomingMail;
 use App\Models\IncomingMailAttachment;
 use App\Models\User;
@@ -544,10 +543,6 @@ class IncomingMailController extends Controller
 
                 $docFiles = $this->extractFiles($request, "documents.{$index}");
                 $this->saveAttachments($incomingMail, $docFiles);
-
-                if ($incomingMail->file_path) {
-                    ProcessOcrJob::dispatch($incomingMail);
-                }
             }
         } else {
             // Single document mode
@@ -579,10 +574,6 @@ class IncomingMailController extends Controller
             }
 
             $this->saveAttachments($incomingMail, $singleFiles);
-
-            if ($incomingMail->file_path) {
-                ProcessOcrJob::dispatch($incomingMail);
-            }
         }
 
         if ($request->expectsJson()) {
@@ -726,11 +717,6 @@ class IncomingMailController extends Controller
                     ->where('id', '!=', $incomingMail->id)
                     ->update($sharedUpdates);
             }
-        }
-
-        // Trigger OCR if new file uploaded
-        if ($request->hasFile('file') && $incomingMail->file_path) {
-            ProcessOcrJob::dispatch($incomingMail);
         }
 
         if ($request->expectsJson()) {
