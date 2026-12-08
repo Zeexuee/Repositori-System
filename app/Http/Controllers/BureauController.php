@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Http\Controllers;
 
 use App\Models\Bureau;
+use App\Models\Decree;
 use App\Models\User;
 use App\Support\Roles;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\Rule;
@@ -23,14 +26,18 @@ use Spatie\Permission\Models\Role;
  */
 class BureauController extends Controller
 {
-    public function index(Request $request): View
+    public function index(Request $request): View|JsonResponse
     {
         Gate::authorize('viewAny', Bureau::class);
 
         $search = trim((string) $request->query('search', ''));
 
-        $bureausQuery = Bureau::withCount(['users', 'ownedDecrees'])
-            ->with(['users' => fn ($q) => $q->whereHas('roles', fn ($r) => $r->where('name', Roles::BIRO))->orderBy('name')])
+        $bureausQuery = Bureau::withCount(['ownedDecrees'])
+            ->with([
+                'users' => fn ($q) => $q
+                    ->whereHas('roles', fn ($r) => $r->where('name', Roles::BIRO))
+                    ->orderBy('name'),
+            ])
             ->orderBy('name');
 
         if ($search !== '') {
@@ -39,30 +46,36 @@ class BureauController extends Controller
                     ->orWhere('code', 'like', "%{$search}%")
                     ->orWhere('description', 'like', "%{$search}%")
                     ->orWhereHas('users', function ($uq) use ($search): void {
-                        $uq->where('name', 'like', "%{$search}%")
-                            ->orWhere('email', 'like', "%{$search}%");
+                        $uq->whereHas('roles', fn ($r) => $r->where('name', Roles::BIRO))
+                            ->where(function ($inner) use ($search): void {
+                                $inner->where('name', 'like', "%{$search}%")
+                                    ->orWhere('email', 'like', "%{$search}%");
+                            });
                     });
             });
         }
 
         $bureaus = $bureausQuery->get();
-        $allBureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+        $decreesByBureauYear = $this->groupDecreeCountsByBureauYear($bureaus->pluck('id'));
+        $bureausPayload = $this->buildBureausModalPayload($bureaus);
 
-        $biroAccountsQuery = User::with('bureau')
-            ->whereHas('roles', fn ($q) => $q->where('name', Roles::BIRO))
-            ->latest();
-
-        if ($search !== '') {
-            $biroAccountsQuery->where(function ($q) use ($search): void {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('email', 'like', "%{$search}%")
-                    ->orWhereHas('bureau', fn ($bq) => $bq->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
-            });
+        if ($request->ajax() || $request->wantsJson()) {
+            return response()->json([
+                'html' => view('bureaus.partials.cards', compact('bureaus', 'decreesByBureauYear', 'search'))->render(),
+                'total' => $bureaus->count(),
+                'bureausMap' => $bureausPayload,
+            ]);
         }
 
-        $biroAccounts = $biroAccountsQuery->get();
+        $allBureausList = Bureau::orderBy('name')->get();
 
-        return view('bureaus.index', compact('bureaus', 'allBureaus', 'biroAccounts', 'search'));
+        return view('bureaus.index', compact(
+            'bureaus',
+            'allBureausList',
+            'decreesByBureauYear',
+            'bureausPayload',
+            'search'
+        ));
     }
 
     public function store(Request $request): RedirectResponse
@@ -237,6 +250,75 @@ class BureauController extends Controller
         return redirect()
             ->route('bureaus.index')
             ->with('success', "Akun Biro \"{$name}\" berhasil dihapus.");
+    }
+
+    /**
+     * Hitung distribusi jumlah arsip SK per tahun untuk setiap biro (database-agnostic: MySQL & SQLite).
+     *
+     * @param  Collection<int, string>  $bureauIds
+     * @return array<string, array<string, int>>
+     */
+    private function groupDecreeCountsByBureauYear(Collection $bureauIds): array
+    {
+        if ($bureauIds->isEmpty()) {
+            return [];
+        }
+
+        $grouped = [];
+
+        $decrees = Decree::query()
+            ->whereIn('owner_bureau_id', $bureauIds->all())
+            ->get(['owner_bureau_id', 'issued_date', 'created_at']);
+
+        foreach ($decrees as $decree) {
+            $bureauId = (string) $decree->owner_bureau_id;
+            $year = $decree->issued_date?->format('Y')
+                ?? $decree->created_at?->format('Y')
+                ?? 'Lainnya';
+
+            $grouped[$bureauId][$year] = ($grouped[$bureauId][$year] ?? 0) + 1;
+        }
+
+        foreach ($grouped as $bureauId => &$yearCounts) {
+            ksort($yearCounts, SORT_NATURAL);
+        }
+        unset($yearCounts);
+
+        return $grouped;
+    }
+
+    /**
+     * Siapkan payload ringan per biro untuk kebutuhan modal Edit Biro & Kelola Akun Biro di sisi client.
+     *
+     * @param  Collection<int, Bureau>  $bureaus
+     * @return array<string, array<string, mixed>>
+     */
+    private function buildBureausModalPayload(Collection $bureaus): array
+    {
+        $payload = [];
+
+        foreach ($bureaus as $bureau) {
+            $payload[(string) $bureau->id] = [
+                'id' => (string) $bureau->id,
+                'name' => $bureau->name,
+                'code' => $bureau->code ?? '',
+                'display_name' => $bureau->display_name,
+                'description' => $bureau->description ?? '',
+                'is_active' => (bool) $bureau->is_active,
+                'actionUrl' => route('bureaus.update', $bureau),
+                'accounts' => $bureau->users->map(static fn (User $acc): array => [
+                    'id' => $acc->id,
+                    'name' => $acc->name,
+                    'email' => $acc->email,
+                    'bureau_id' => (string) ($acc->bureau_id ?? ''),
+                    'created_at' => $acc->created_at?->format('d/m/Y') ?? '-',
+                    'updateUrl' => route('bureaus.accounts.update', $acc),
+                    'destroyUrl' => route('bureaus.accounts.destroy', $acc),
+                ])->values()->all(),
+            ];
+        }
+
+        return $payload;
     }
 
     /**

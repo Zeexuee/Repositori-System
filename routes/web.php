@@ -14,6 +14,7 @@ use App\Http\Controllers\MailDispositionController;
 use App\Http\Controllers\MailOptionController;
 use App\Http\Controllers\MaintenanceController;
 use App\Http\Controllers\OutgoingMailController;
+use App\Http\Controllers\OutgoingMailReturnController;
 use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\RepositoryController;
 use App\Http\Controllers\UserController;
@@ -55,11 +56,11 @@ Route::middleware(['auth'])->group(function () {
     // Master Biro & Akun Biro (Khusus Staf & Direksi)
     Route::get('/bureaus', [BureauController::class, 'index'])->name('bureaus.index');
     Route::post('/bureaus', [BureauController::class, 'store'])->name('bureaus.store');
-    Route::put('/bureaus/{bureau}', [BureauController::class, 'update'])->name('bureaus.update');
-    Route::delete('/bureaus/{bureau}', [BureauController::class, 'destroy'])->name('bureaus.destroy');
     Route::post('/bureaus/accounts', [BureauController::class, 'storeAccount'])->name('bureaus.accounts.store');
     Route::put('/bureaus/accounts/{user}', [BureauController::class, 'updateAccount'])->name('bureaus.accounts.update');
     Route::delete('/bureaus/accounts/{user}', [BureauController::class, 'destroyAccount'])->name('bureaus.accounts.destroy');
+    Route::put('/bureaus/{bureau}', [BureauController::class, 'update'])->name('bureaus.update');
+    Route::delete('/bureaus/{bureau}', [BureauController::class, 'destroy'])->name('bureaus.destroy');
 
     // Daftar riwayat combobox registrasi on-the-fly (hapus / daftarkan ulang secara permanen)
     Route::post('/mail-options/remove', [MailOptionController::class, 'destroy'])->name('mail-options.destroy');
@@ -80,8 +81,8 @@ Route::middleware(['auth'])->group(function () {
 
     // Alur Status & Penerimaan Surat Keluar
     Route::post('/outgoing-mails/bulk-update-status', [OutgoingMailController::class, 'bulkUpdateStatus'])->name('outgoing-mails.bulk-update-status');
-    Route::get('/outgoing-mails/{outgoingMail}/return-recipients', [\App\Http\Controllers\OutgoingMailReturnController::class, 'show'])->name('outgoing-mails.return-recipients.show');
-    Route::post('/outgoing-mails/return-workflow', [\App\Http\Controllers\OutgoingMailReturnController::class, 'store'])->name('outgoing-mails.return-workflow.store');
+    Route::get('/outgoing-mails/{outgoingMail}/return-recipients', [OutgoingMailReturnController::class, 'show'])->name('outgoing-mails.return-recipients.show');
+    Route::post('/outgoing-mails/return-workflow', [OutgoingMailReturnController::class, 'store'])->name('outgoing-mails.return-workflow.store');
     Route::get('/outgoing-mails/{outgoingMail}/attachments', [OutgoingMailController::class, 'getAttachments'])->name('outgoing-mails.attachments.index');
     Route::post('/outgoing-mails/{outgoingMail}/attachments', [OutgoingMailController::class, 'storeAttachments'])->name('outgoing-mails.attachments.store');
     Route::delete('/outgoing-mails/{outgoingMail}/attachments/{attachment}', [OutgoingMailController::class, 'destroyAttachment'])->name('outgoing-mails.attachments.destroy');

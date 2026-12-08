@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Tests\Feature;
 
 use App\Models\Bureau;
+use App\Models\Decree;
 use App\Models\User;
+use App\Support\DecreeStatus;
 use App\Support\Roles;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Spatie\Permission\Models\Role;
@@ -139,5 +141,61 @@ class BureauManagementTest extends TestCase
         $this->actingAs($biro)->get(route('users.index'))->assertForbidden();
         $this->actingAs($biro)->get(route('audit-logs.index'))->assertForbidden();
         $this->actingAs($biro)->get(route('broadcast-emails.index'))->assertForbidden();
+    }
+
+    public function test_bureaus_page_renders_cards_with_yearly_decree_counts_live_search_and_clean_layout(): void
+    {
+        $staff = $this->userWithRole(Roles::STAFF);
+        $bureauA = Bureau::create(['name' => 'Biro Administrasi Akademik', 'code' => 'BAAK']);
+        $bureauB = Bureau::create(['name' => 'Biro Keuangan', 'code' => 'KEU']);
+
+        $this->userWithRole(Roles::BIRO, $bureauA);
+
+        // Buat 2 SK tahun 2023 dan 1 SK tahun 2025 untuk Biro A
+        foreach (['2023-02-15', '2023-09-20', '2025-04-10'] as $index => $issuedDate) {
+            Decree::create([
+                'decree_number' => "00{$index}/SK-BAAK/{$issuedDate}",
+                'title' => "SK Akademik {$issuedDate}",
+                'category' => 'SK Akademik',
+                'signer_official' => 'Rektor',
+                'issued_date' => $issuedDate,
+                'file_path' => "decrees/sample-{$index}.pdf",
+                'file_name' => "sample-{$index}.pdf",
+                'file_size' => 1024,
+                'mime_type' => 'application/pdf',
+                'approval_status' => DecreeStatus::APPROVAL_APPROVED,
+                'validity_status' => DecreeStatus::VALIDITY_ACTIVE,
+                'is_confidential' => false,
+                'owner_bureau_id' => $bureauA->id,
+                'created_by' => $staff->id,
+                'updated_by' => $staff->id,
+            ]);
+        }
+
+        $response = $this->actingAs($staff)->get(route('bureaus.index'));
+        $response->assertOk()
+            ->assertSee('Biro Administrasi Akademik')
+            ->assertSee('SK 2023')
+            ->assertSee('SK 2025')
+            ->assertDontSee('SK 2024')
+            ->assertDontSee('Kembali ke Repositori SK')
+            ->assertDontSee('Daftar Akun Biro')
+            ->assertDontSee('Pilih Biro Terdaftar')
+            ->assertDontSee('Sekaligus Buat Biro Baru')
+            ->assertDontSee('+ Buat Akun Login Biro')
+            ->assertDontSee('>Aktif<', false);
+
+        $yearly = $response->viewData('decreesByBureauYear');
+        $this->assertSame(['2023' => 2, '2025' => 1], $yearly[$bureauA->id] ?? []);
+        $this->assertArrayNotHasKey($bureauB->id, $yearly);
+
+        // Live search AJAX tanpa tombol Cari
+        $ajaxResponse = $this->actingAs($staff)
+            ->getJson(route('bureaus.index', ['search' => 'KEU']));
+
+        $ajaxResponse->assertOk()
+            ->assertJsonPath('total', 1);
+        $this->assertStringContainsString('Biro Keuangan', (string) $ajaxResponse->json('html'));
+        $this->assertStringNotContainsString('Biro Administrasi Akademik', (string) $ajaxResponse->json('html'));
     }
 }

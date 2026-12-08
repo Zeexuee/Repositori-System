@@ -3,40 +3,49 @@
 @section('title', 'Kelola Biro & Akun Biro')
 
 @section('content')
-    <div x-data="{
-            showCreateBureau: false,
-            showCreateAccount: false,
-            editBureau: null,
-            editAccount: null,
-            createAccountBureauMode: 'existing',
-        }"
-        class="space-y-6">
+    <div x-data="bureauDirectory()" class="space-y-6">
 
-        <!-- Header -->
-        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-200/80">
-            <div>
-                <div class="flex items-center gap-2.5">
-                    <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                        Master Biro & Akun Login Biro
-                    </h1>
-                </div>
-                <p class="text-xs text-slate-500 mt-1">
-                    Dikelola oleh Staf dan Direksi. Akun Biro hanya memiliki akses ke portal Repositori SK Kampus.
-                </p>
+        <!-- Header dengan Search Bar Terpusat (Serupa Surat Masuk / Surat Keluar) -->
+        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between pb-4 border-b border-slate-200/80 gap-4">
+            <!-- Judul -->
+            <div class="flex-shrink-0">
+                <h1 class="text-2xl font-bold text-slate-900 tracking-tight whitespace-nowrap">
+                    Master Unit Biro
+                </h1>
+
             </div>
 
-            <div class="flex flex-wrap items-center gap-2.5">
-                <a href="{{ route('decrees.index') }}"
-                    class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl shadow-2xs transition-all">
-                    ← Kembali ke Repositori SK
-                </a>
+            <!-- Search Bar Terpusat Tanpa Tombol Cari (Live Search) -->
+            <div class="flex-1 max-w-2xl mx-auto w-full">
+                <div class="relative">
+                    <input type="text"
+                        x-model="searchQuery"
+                        @input.debounce.400ms="performSearch()"
+                        @keydown.escape="clearSearch()"
+                        autocomplete="off"
+                        aria-label="Cari unit biro atau akun biro"
+                        :aria-busy="isSearching"
+                        placeholder="Cari nama biro, kode biro, atau nama/email akun..."
+                        class="w-full px-5 py-3 bg-white border-2 border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900 shadow-sm transition-all">
+                    <div x-show="isSearching" x-cloak class="absolute right-4 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-slate-400">
+                        Mencari...
+                    </div>
+                </div>
+                <div x-show="searchQuery.trim().length > 0" x-cloak class="mt-1 text-xs text-slate-500 text-center">
+                    <span x-text="totalResults"></span> unit biro ditemukan
+                    <button type="button" @click="clearSearch()" class="ml-2 text-slate-700 hover:text-slate-900 font-semibold underline cursor-pointer">
+                        Reset
+                    </button>
+                </div>
+                <p x-show="searchError" x-cloak x-text="searchError" role="alert"
+                    class="mt-1 text-xs text-slate-700 font-medium text-center"></p>
+            </div>
+
+            <!-- Tombol Aksi -->
+            <div class="flex flex-wrap items-center gap-2.5 flex-shrink-0">
                 <button type="button" @click="showCreateBureau = true"
-                    class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 text-xs font-bold rounded-xl shadow-2xs transition-all cursor-pointer">
-                    + Tambah Unit Biro
-                </button>
-                <button type="button" @click="showCreateAccount = true"
                     class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer">
-                    + Buat Akun Login Biro
+                    + Tambah Unit Biro
                 </button>
             </div>
         </div>
@@ -52,170 +61,99 @@
             </div>
         @endif
 
-        <!-- Pencarian Cepat -->
-        <form method="GET" action="{{ route('bureaus.index') }}" class="flex flex-col sm:flex-row gap-2.5 max-w-xl">
-            <input type="text" name="search" value="{{ $search }}"
-                placeholder="Cari nama biro, kode biro, atau nama/email akun..."
-                class="flex-1 px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
-            <button type="submit"
-                class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all cursor-pointer">
-                Cari
-            </button>
-            @if ($search !== '')
-                <a href="{{ route('bureaus.index') }}"
-                    class="px-4 py-2.5 bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 text-xs font-semibold rounded-xl text-center">
-                    Reset
-                </a>
-            @endif
-        </form>
+        <!-- Sub-bar Ringkasan -->
+        <div class="flex items-center justify-between gap-3">
+            <h2 class="text-sm font-bold text-slate-900">
+                Daftar Unit Biro (<span x-text="totalResults">{{ $bureaus->count() }}</span>)
+            </h2>
+        </div>
 
-        <!-- Bagian 1: Daftar Akun Login Biro -->
-        <section class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-                <div>
-                    <h2 class="text-sm font-bold text-slate-900">Daftar Akun Login Biro ({{ $biroAccounts->count() }})</h2>
-                    <p class="text-[11px] text-slate-500">Akun ini digunakan oleh staf/perwakilan biro kampus untuk mencari dan mengajukan SK.</p>
+        <!-- Grid Card Daftar Master Unit Biro -->
+        <div x-ref="cardsContainer">
+            @include('bureaus.partials.cards')
+        </div>
+
+        <!-- Modal Kelola Akun Login Khusus Satu Biro -->
+        <template x-teleport="body">
+            <div x-show="activeBureauAccounts !== null" x-cloak
+                class="fixed inset-0 z-[100000] flex items-center justify-center p-4"
+                @keydown.escape.window="activeBureauAccounts = null">
+                <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" @click="activeBureauAccounts = null"></div>
+                <div class="relative bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-2xl max-h-[85vh] overflow-hidden flex flex-col"
+                    x-show="activeBureauAccounts">
+                    <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-slate-900 truncate"
+                                x-text="activeBureauAccounts ? 'Akun Login — ' + activeBureauAccounts.display_name : ''"></h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5">
+                                Daftar akun login yang terhubung pada unit biro ini.
+                            </p>
+                        </div>
+                        <button type="button" @click="activeBureauAccounts = null"
+                            class="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer flex-shrink-0">
+                            Tutup
+                        </button>
+                    </div>
+
+                    <div class="p-6 overflow-y-auto space-y-3 bg-slate-50/50">
+                        <template x-if="activeBureauAccounts && activeBureauAccounts.accounts.length === 0">
+                            <div class="p-6 bg-white border border-slate-200 rounded-xl text-center space-y-2">
+                                <p class="text-xs font-semibold text-slate-700">
+                                    Belum ada akun login untuk biro ini.
+                                </p>
+                                <p class="text-[11px] text-slate-500">
+                                    Tambahkan akun agar perwakilan biro ini dapat mengakses Repositori SK.
+                                </p>
+                            </div>
+                        </template>
+
+                        <template x-if="activeBureauAccounts && activeBureauAccounts.accounts.length > 0">
+                            <div class="space-y-2.5">
+                                <template x-for="acc in activeBureauAccounts.accounts" :key="acc.id">
+                                    <div class="p-4 bg-white border border-slate-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                        <div class="min-w-0">
+                                            <p class="text-xs font-bold text-slate-900 truncate" x-text="acc.name"></p>
+                                            <p class="text-xs font-mono text-slate-600 truncate" x-text="acc.email"></p>
+                                            <p class="text-[10px] font-mono text-slate-400 mt-0.5"
+                                                x-text="'Dibuat: ' + acc.created_at"></p>
+                                        </div>
+
+                                        <div class="flex items-center gap-2 flex-shrink-0">
+                                            <button type="button"
+                                                @click="openEditAccountFromBureau(acc)"
+                                                class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold rounded-lg cursor-pointer">
+                                                Edit / Reset Sandi
+                                            </button>
+                                            <form :action="acc.destroyUrl" method="POST"
+                                                @submit="if (!confirm('Hapus akun Biro ' + acc.name + '?')) $event.preventDefault()">
+                                                @csrf
+                                                @method('DELETE')
+                                                <button type="submit"
+                                                    class="px-2.5 py-1.5 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold rounded-lg cursor-pointer">
+                                                    Hapus
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+
+                    <div class="px-6 py-4 bg-white border-t border-slate-200 flex items-center justify-end gap-2">
+                        <button type="button" @click="activeBureauAccounts = null"
+                            class="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl cursor-pointer">
+                            Tutup
+                        </button>
+                        <button type="button"
+                            @click="openCreateAccount(activeBureauAccounts?.id)"
+                            class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer">
+                            + Tambah Akun Biro Ini
+                        </button>
+                    </div>
                 </div>
             </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
-                    <thead>
-                        <tr class="bg-slate-100/80 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px] tracking-wider">
-                            <th class="py-3 px-4">Nama Akun / PIC</th>
-                            <th class="py-3 px-4">Email Login</th>
-                            <th class="py-3 px-4">Unit Biro</th>
-                            <th class="py-3 px-4">Dibuat</th>
-                            <th class="py-3 px-4 text-right">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse ($biroAccounts as $acc)
-                            <tr class="hover:bg-slate-50/60 transition-colors">
-                                <td class="py-3 px-4 font-bold text-slate-900">{{ $acc->name }}</td>
-                                <td class="py-3 px-4 font-mono text-slate-600">{{ $acc->email }}</td>
-                                <td class="py-3 px-4">
-                                    @if ($acc->bureau)
-                                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-100 text-slate-800 border border-slate-200">
-                                            {{ $acc->bureau->display_name }}
-                                        </span>
-                                    @else
-                                        <span class="text-slate-400 italic">Belum ditetapkan</span>
-                                    @endif
-                                </td>
-                                <td class="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                                    {{ $acc->created_at?->format('d/m/Y') ?? '-' }}
-                                </td>
-                                <td class="py-3 px-4 text-right whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-2">
-                                        <button type="button"
-                                            @click="editAccount = {
-                                                id: {{ $acc->id }},
-                                                name: @js($acc->name),
-                                                email: @js($acc->email),
-                                                bureau_id: @js($acc->bureau_id ?? ''),
-                                                actionUrl: @js(route('bureaus.accounts.update', $acc))
-                                            }"
-                                            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-lg cursor-pointer">
-                                            Edit / Reset Sandi
-                                        </button>
-                                        <form action="{{ route('bureaus.accounts.destroy', $acc) }}" method="POST"
-                                            onsubmit="return confirm('Hapus akun Biro {{ addslashes($acc->name) }}?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit"
-                                                class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-lg cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="5" class="py-8 text-center text-slate-400 italic">
-                                    Belum ada akun login Biro terdaftar. Klik "+ Buat Akun Login Biro" untuk menambahkan.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
-
-        <!-- Bagian 2: Master Unit Biro Kampus -->
-        <section class="bg-white border border-slate-200 rounded-2xl shadow-2xs overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-200 bg-slate-50/70">
-                <h2 class="text-sm font-bold text-slate-900">Daftar Master Unit Biro ({{ $bureaus->count() }})</h2>
-                <p class="text-[11px] text-slate-500">Digunakan sebagai identitas pemilik SK dan pilihan izin akses dokumen Confidential.</p>
-            </div>
-
-            <div class="overflow-x-auto">
-                <table class="w-full text-left border-collapse text-xs">
-                    <thead>
-                        <tr class="bg-slate-100/80 border-b border-slate-200 text-slate-700 font-bold uppercase text-[11px] tracking-wider">
-                            <th class="py-3 px-4">Nama Biro</th>
-                            <th class="py-3 px-4">Kode</th>
-                            <th class="py-3 px-4 text-center">Akun</th>
-                            <th class="py-3 px-4 text-center">Arsip SK</th>
-                            <th class="py-3 px-4 text-center">Status</th>
-                            <th class="py-3 px-4 text-right">Aksi</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse ($bureaus as $bureau)
-                            <tr class="hover:bg-slate-50/60 transition-colors">
-                                <td class="py-3 px-4">
-                                    <span class="font-bold text-slate-900 block">{{ $bureau->name }}</span>
-                                    @if ($bureau->description)
-                                        <span class="text-[11px] text-slate-500">{{ $bureau->description }}</span>
-                                    @endif
-                                </td>
-                                <td class="py-3 px-4 font-mono font-bold text-slate-700">{{ $bureau->code ?: '-' }}</td>
-                                <td class="py-3 px-4 text-center font-mono font-bold text-slate-800">{{ $bureau->users_count }}</td>
-                                <td class="py-3 px-4 text-center font-mono font-bold text-slate-800">{{ $bureau->owned_decrees_count }}</td>
-                                <td class="py-3 px-4 text-center">
-                                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $bureau->is_active ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600' }}">
-                                        {{ $bureau->is_active ? 'Aktif' : 'Nonaktif' }}
-                                    </span>
-                                </td>
-                                <td class="py-3 px-4 text-right whitespace-nowrap">
-                                    <div class="inline-flex items-center gap-2">
-                                        <button type="button"
-                                            @click="editBureau = {
-                                                id: @js($bureau->id),
-                                                name: @js($bureau->name),
-                                                code: @js($bureau->code ?? ''),
-                                                description: @js($bureau->description ?? ''),
-                                                is_active: {{ $bureau->is_active ? 'true' : 'false' }},
-                                                actionUrl: @js(route('bureaus.update', $bureau))
-                                            }"
-                                            class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-lg cursor-pointer">
-                                            Edit
-                                        </button>
-                                        <form action="{{ route('bureaus.destroy', $bureau) }}" method="POST"
-                                            onsubmit="return confirm('Hapus biro {{ addslashes($bureau->name) }}?');">
-                                            @csrf
-                                            @method('DELETE')
-                                            <button type="submit"
-                                                class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-bold rounded-lg cursor-pointer">
-                                                Hapus
-                                            </button>
-                                        </form>
-                                    </div>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="py-8 text-center text-slate-400 italic">
-                                    Belum ada Master Biro terdaftar.
-                                </td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
-        </section>
+        </template>
 
         <!-- Modal Tambah Unit Biro -->
         <template x-teleport="body">
@@ -298,19 +236,24 @@
             </div>
         </template>
 
-        <!-- Modal Buat Akun Login Biro -->
+        <!-- Modal Buat Akun Login Biro (Khusus Biro Terpilih dari Card) -->
         <template x-teleport="body">
-            <div x-show="showCreateAccount" x-cloak
+            <div x-show="createAccountBureau !== null" x-cloak
                 class="fixed inset-0 z-[100000] flex items-center justify-center p-4"
-                @keydown.escape.window="showCreateAccount = false">
-                <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" @click="showCreateAccount = false"></div>
-                <div class="relative bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-lg overflow-hidden">
-                    <div class="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
-                        <h3 class="text-sm font-bold text-slate-900">Buat Akun Login Biro Baru</h3>
-                        <button type="button" @click="showCreateAccount = false" class="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer">Tutup</button>
+                @keydown.escape.window="createAccountBureau = null">
+                <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-sm" @click="createAccountBureau = null"></div>
+                <div class="relative bg-white rounded-2xl border border-slate-300 shadow-2xl w-full max-w-md overflow-hidden" x-show="createAccountBureau">
+                    <div class="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <h3 class="text-sm font-bold text-slate-900">Buat Akun Login Biro Baru</h3>
+                            <p class="text-[11px] text-slate-500 mt-0.5 truncate"
+                                x-text="createAccountBureau ? 'Unit Biro: ' + createAccountBureau.display_name : ''"></p>
+                        </div>
+                        <button type="button" @click="createAccountBureau = null" class="text-xs font-semibold text-slate-500 hover:text-slate-900 cursor-pointer flex-shrink-0">Tutup</button>
                     </div>
                     <form action="{{ route('bureaus.accounts.store') }}" method="POST" class="p-6 space-y-4">
                         @csrf
+                        <input type="hidden" name="bureau_id" :value="createAccountBureau?.id">
                         <div>
                             <label class="block text-xs font-bold text-slate-700 mb-1">Nama Akun / PIC Biro *</label>
                             <input type="text" name="name" required placeholder="Contoh: Admin Biro Akademik"
@@ -327,49 +270,8 @@
                                 class="w-full px-3.5 py-2.5 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
                         </div>
 
-                        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                            <div class="flex items-center gap-2">
-                                <button type="button" @click="createAccountBureauMode = 'existing'"
-                                    :class="createAccountBureauMode === 'existing' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'"
-                                    class="px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
-                                    Pilih Biro Terdaftar
-                                </button>
-                                <button type="button" @click="createAccountBureauMode = 'new'"
-                                    :class="createAccountBureauMode === 'new' ? 'bg-slate-900 text-white' : 'bg-white text-slate-700 border border-slate-300'"
-                                    class="px-3 py-1 rounded-lg text-[11px] font-bold cursor-pointer">
-                                    + Sekaligus Buat Biro Baru
-                                </button>
-                            </div>
-
-                            <div x-show="createAccountBureauMode === 'existing'">
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Unit Biro *</label>
-                                <select name="bureau_id" :disabled="createAccountBureauMode !== 'existing'"
-                                    class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                    <option value="">-- Pilih Unit Biro --</option>
-                                    @foreach ($allBureaus as $bureau)
-                                        <option value="{{ $bureau->id }}">{{ $bureau->display_name }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-
-                            <div x-show="createAccountBureauMode === 'new'" x-cloak class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                                <div class="sm:col-span-2">
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">Nama Biro Baru *</label>
-                                    <input type="text" name="new_bureau_name" :disabled="createAccountBureauMode !== 'new'"
-                                        placeholder="Contoh: Biro Keuangan"
-                                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                </div>
-                                <div>
-                                    <label class="block text-xs font-bold text-slate-700 mb-1">Kode</label>
-                                    <input type="text" name="new_bureau_code" :disabled="createAccountBureauMode !== 'new'"
-                                        placeholder="KEU"
-                                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm font-mono uppercase text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                </div>
-                            </div>
-                        </div>
-
                         <div class="flex items-center justify-end gap-2 pt-2">
-                            <button type="button" @click="showCreateAccount = false" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl cursor-pointer">Batal</button>
+                            <button type="button" @click="createAccountBureau = null" class="px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs font-bold rounded-xl cursor-pointer">Batal</button>
                             <button type="submit" class="px-5 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl cursor-pointer">Buat Akun Biro</button>
                         </div>
                     </form>
@@ -405,8 +307,10 @@
                             <label class="block text-xs font-bold text-slate-700 mb-1">Unit Biro *</label>
                             <select name="bureau_id" x-model="editAccount.bureau_id" required
                                 class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                @foreach ($allBureaus as $bureau)
-                                    <option value="{{ $bureau->id }}">{{ $bureau->display_name }}</option>
+                                @foreach ($allBureausList as $bureau)
+                                    <option value="{{ $bureau->id }}">
+                                        {{ $bureau->display_name }}{{ $bureau->is_active ? '' : ' [Nonaktif]' }}
+                                    </option>
                                 @endforeach
                             </select>
                         </div>
@@ -425,3 +329,117 @@
         </template>
     </div>
 @endsection
+
+@push('scripts')
+    <script>
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('bureauDirectory', () => ({
+                searchQuery: @js($search),
+                isSearching: false,
+                searchError: '',
+                searchController: null,
+                totalResults: {{ $bureaus->count() }},
+                bureausMap: @js($bureausPayload),
+
+                showCreateBureau: false,
+                createAccountBureau: null,
+                editBureau: null,
+                editAccount: null,
+                activeBureauAccounts: null,
+
+                openBureauAccounts(bureauId) {
+                    const data = this.bureausMap[bureauId];
+                    if (!data) return;
+                    this.activeBureauAccounts = data;
+                },
+
+                openEditBureau(bureauId) {
+                    const data = this.bureausMap[bureauId];
+                    if (!data) return;
+                    this.editBureau = {
+                        id: data.id,
+                        name: data.name,
+                        code: data.code,
+                        description: data.description,
+                        is_active: Boolean(data.is_active),
+                        actionUrl: data.actionUrl,
+                    };
+                },
+
+                openCreateAccount(bureauId) {
+                    const data = this.bureausMap[bureauId];
+                    if (!data) return;
+                    this.activeBureauAccounts = null;
+                    this.createAccountBureau = data;
+                },
+
+                openEditAccountFromBureau(acc) {
+                    this.activeBureauAccounts = null;
+                    this.editAccount = {
+                        id: acc.id,
+                        name: acc.name,
+                        email: acc.email,
+                        bureau_id: acc.bureau_id || '',
+                        actionUrl: acc.updateUrl,
+                    };
+                },
+
+                async performSearch() {
+                    this.searchController?.abort();
+
+                    const controller = new AbortController();
+                    const url = new URL(@js(route('bureaus.index')), window.location.origin);
+                    const normalizedSearch = this.searchQuery.trim();
+
+                    if (normalizedSearch !== '') {
+                        url.searchParams.set('search', normalizedSearch);
+                    }
+
+                    this.searchController = controller;
+                    this.isSearching = true;
+                    this.searchError = '';
+
+                    try {
+                        const response = await fetch(url.toString(), {
+                            signal: controller.signal,
+                            headers: {
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json',
+                            },
+                        });
+
+                        if (!response.ok) {
+                            throw new Error('Gagal memuat hasil pencarian.');
+                        }
+
+                        const data = await response.json();
+                        if (typeof data.html !== 'string') {
+                            throw new Error('Format respons pencarian tidak valid.');
+                        }
+
+                        this.bureausMap = { ...this.bureausMap, ...(data.bureausMap || {}) };
+                        this.$refs.cardsContainer.innerHTML = data.html;
+                        this.totalResults = Number(data.total) || 0;
+
+                        window.history.replaceState({}, '', url.toString());
+                    } catch (error) {
+                        if (error.name !== 'AbortError') {
+                            console.error('Bureau search error:', error);
+                            this.searchError = 'Pencarian gagal dimuat. Silakan coba lagi.';
+                        }
+                    } finally {
+                        if (this.searchController === controller) {
+                            this.searchController = null;
+                            this.isSearching = false;
+                        }
+                    }
+                },
+
+                clearSearch() {
+                    this.searchQuery = '';
+                    this.performSearch();
+                },
+            }));
+        });
+    </script>
+@endpush
