@@ -8,7 +8,7 @@
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600,700" rel="stylesheet" />
 
-    <!-- Universal 90% System Zoom -->
+    <!-- Universal 90% System Zoom & Khusus Style Halaman Maintenance -->
     <style>
         html {
             zoom: 90%;
@@ -37,121 +37,97 @@
             }
         }
 
-        @keyframes float-slow {
-            0%, 100% { transform: translateY(0px) rotate(0deg); }
-            50% { transform: translateY(-8px) rotate(3deg); }
+        @keyframes cat-float {
+            0%, 100% { transform: translateY(0px) rotate(-1deg); }
+            50% { transform: translateY(-7px) rotate(1.5deg); }
         }
 
-        @keyframes pulse-ring {
-            0% { transform: scale(0.95); opacity: 0.8; }
-            50% { transform: scale(1.15); opacity: 0.3; }
-            100% { transform: scale(0.95); opacity: 0.8; }
+        .animate-cat-float {
+            animation: cat-float 3.8s ease-in-out infinite;
         }
 
-        .animate-float {
-            animation: float-slow 4s ease-in-out infinite;
-        }
-
-        .pulse-glow {
-            animation: pulse-ring 2.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+        .maintenance-bg {
+            background:
+                radial-gradient(circle at 12% 18%, rgba(253, 224, 71, 0.35), transparent 36%),
+                radial-gradient(circle at 88% 16%, rgba(244, 114, 182, 0.28), transparent 38%),
+                radial-gradient(circle at 82% 85%, rgba(56, 189, 248, 0.30), transparent 40%),
+                radial-gradient(circle at 15% 84%, rgba(52, 211, 153, 0.25), transparent 38%),
+                linear-gradient(135deg, #fffbeb 0%, #fdf2f8 45%, #eff6ff 100%);
         }
     </style>
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body class="h-full font-sans text-slate-900 antialiased ambient-bg flex flex-col justify-between py-8 px-4 sm:px-6 lg:px-8 min-h-screen">
+<body class="h-full font-sans text-slate-900 antialiased maintenance-bg flex flex-col justify-between py-8 px-4 sm:px-6 lg:px-8 min-h-screen">
 
     @if (isset($isPreview) && $isPreview)
         <!-- Preview Banner for Master -->
-        <div class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-amber-500 text-white font-semibold text-xs px-4 py-2 rounded-full shadow-lg flex items-center space-x-2 border border-amber-400">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
-            </svg>
-            <span>Mode Pratinjau (Preview) - Hanya Anda yang melihat tampilan ini</span>
+        <div class="fixed top-4 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-amber-500 via-pink-500 to-indigo-500 text-white font-semibold text-xs px-4 py-2 rounded-full shadow-lg flex items-center space-x-2 border border-white/60">
+            <span>Mode Pratinjau (Preview)</span>
             <a href="{{ route('maintenance.settings') }}" class="underline ml-2 font-bold hover:text-amber-100">Kembali ke Pengaturan</a>
         </div>
     @endif
 
     <div class="flex-1 flex items-center justify-center my-auto">
-        <div class="max-w-xl w-full glass-card p-6 sm:p-10 rounded-3xl shadow-2xl border border-white/80 text-center space-y-6 relative overflow-hidden">
-            
-            <!-- Background Decorative Blur Circle -->
-            <div class="absolute -top-16 -right-16 w-44 h-44 bg-amber-200/40 rounded-full blur-2xl pointer-events-none"></div>
-            <div class="absolute -bottom-16 -left-16 w-44 h-44 bg-blue-200/40 rounded-full blur-2xl pointer-events-none"></div>
+        <div class="max-w-lg w-full bg-white/90 backdrop-blur-xl p-6 sm:p-9 rounded-3xl shadow-2xl border-2 border-white text-center space-y-5 relative overflow-hidden">
 
-            <!-- Header Badge -->
-            <div class="inline-flex items-center space-x-2 px-3.5 py-1.5 rounded-full bg-amber-50 border border-amber-200/80 text-amber-800 text-xs font-semibold shadow-xs">
+            <!-- Dekorasi Warna Lembut di Sudut Card -->
+            <div class="absolute -top-14 -right-14 w-36 h-36 bg-gradient-to-br from-amber-300/40 to-pink-300/40 rounded-full blur-2xl pointer-events-none"></div>
+            <div class="absolute -bottom-14 -left-14 w-36 h-36 bg-gradient-to-tr from-sky-300/40 to-emerald-300/40 rounded-full blur-2xl pointer-events-none"></div>
+
+            <!-- Badge Status -->
+            <div class="relative inline-flex items-center space-x-2 px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white text-xs font-bold shadow-md shadow-orange-500/20">
                 <span class="relative flex h-2 w-2">
-                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                    <span class="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
+                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-80"></span>
+                    <span class="relative inline-flex rounded-full h-2 w-2 bg-white"></span>
                 </span>
                 <span>Mode Pemeliharaan Sedang Aktif</span>
             </div>
 
-            <!-- Animated Maintenance Icon -->
-            <div class="flex justify-center pt-2">
-                <div class="relative flex items-center justify-center">
-                    <div class="w-24 h-24 rounded-3xl bg-gradient-to-tr from-amber-500/20 via-orange-400/10 to-amber-200/40 flex items-center justify-center border border-amber-200/60 shadow-inner">
-                        <div class="w-16 h-16 rounded-2xl bg-gradient-to-br from-amber-500 to-amber-600 flex items-center justify-center text-white shadow-lg shadow-amber-500/30 animate-float">
-                            <svg class="w-9 h-9" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"
-                                    d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                            </svg>
-                        </div>
+            <!-- Foto Kucing Teknisi (Colorful & Simple) -->
+            <div class="relative flex justify-center pt-1">
+                <div class="p-1.5 rounded-3xl bg-gradient-to-tr from-amber-400 via-pink-500 to-sky-400 shadow-xl animate-cat-float">
+                    <div class="w-40 h-40 sm:w-48 sm:h-48 rounded-[1.25rem] bg-[#ededed] overflow-hidden flex items-center justify-center">
+                        <img src="{{ asset('images/maintenance-cat.jpg') }}"
+                            alt="Kucing teknisi sedang memperbaiki sistem"
+                            class="w-full h-full object-contain">
                     </div>
                 </div>
             </div>
 
-            <!-- Content Title & Message -->
-            <div class="space-y-3">
-                <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
+            <!-- Judul & Pesan Singkat -->
+            <div class="relative space-y-2.5">
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-600 via-rose-600 to-indigo-600 tracking-tight">
                     {{ $maintenance['title'] ?? 'Sistem Sedang Dalam Pemeliharaan' }}
                 </h1>
                 <p class="text-sm text-slate-600 leading-relaxed max-w-md mx-auto">
-                    {{ $maintenance['message'] ?? 'Kami sedang melakukan peningkatan performa dan pemeliharaan berkala untuk meningkatkan kenyamanan layanan. Sistem akan segera kembali normal.' }}
+                    {{ $maintenance['message'] ?? 'Lagi dirapikan dulu sebentar ya! Tim kami sedang melakukan pemeliharaan sistem agar lebih cepat dan nyaman digunakan.' }}
                 </p>
             </div>
 
-            <!-- Estimated Completion Box (If Provided) -->
+            <!-- Estimasi Waktu Selesai -->
             @if (!empty($maintenance['end_time']))
-                <div class="p-4 bg-slate-900/5 rounded-2xl border border-slate-200/80 flex items-center justify-center space-x-3 text-slate-800">
-                    <svg class="w-5 h-5 text-amber-600 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
+                <div class="relative inline-flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r from-sky-50 via-indigo-50 to-violet-50 border border-sky-200/80 text-slate-800 shadow-2xs">
+                    <span class="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-sky-500 to-indigo-500 flex-shrink-0"></span>
                     <div class="text-left text-xs">
-                        <span class="block text-slate-500 font-medium">Estimasi Waktu Selesai:</span>
-                        <span class="font-bold text-slate-900 text-sm">{{ $maintenance['end_time'] }}</span>
+                        <span class="text-slate-500 font-medium">Estimasi Selesai: </span>
+                        <span class="font-bold text-indigo-700 text-sm">{{ $maintenance['end_time'] }}</span>
                     </div>
                 </div>
             @endif
 
-            <!-- Role Notification Note -->
-            <div class="p-3.5 bg-blue-50/70 border border-blue-200/60 rounded-xl text-left flex items-start space-x-3 text-xs text-blue-900">
-                <svg class="w-4 h-4 text-blue-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                </svg>
-                <div class="space-y-0.5">
-                    <p class="font-bold">Akses Khusus Direksi (Master)</p>
-                    <p class="text-blue-800 text-[11px] leading-snug">
-                        Selama mode pemeliharaan aktif, akses sistem hanya dibuka untuk pengguna dengan peran <strong>Direksi (Master)</strong>. Pengguna staf akan dialihkan ke halaman ini sampai pemeliharaan selesai.
-                    </p>
-                </div>
-            </div>
-
-            <!-- Current Session Note (If Non-Master is logged in) -->
+            <!-- Info Sesi Pengguna Non-Master -->
             @auth
                 @if (!auth()->user()->hasRole(\App\Support\Roles::MASTER))
-                    <div class="p-3 bg-amber-50/60 rounded-xl border border-amber-200/70 text-xs text-slate-700 flex items-center justify-between">
-                        <div class="text-left">
-                            <span class="text-[10px] text-slate-500 block">Anda masuk sebagai:</span>
+                    <div class="relative p-3 bg-gradient-to-r from-amber-50 to-rose-50 rounded-2xl border border-amber-200/80 text-xs text-slate-700 flex items-center justify-between gap-3">
+                        <div class="text-left truncate">
+                            <span class="text-[10px] text-slate-500 block">Masuk sebagai:</span>
                             <span class="font-bold text-slate-900">{{ auth()->user()->name }} ({{ auth()->user()->getRoleNames()->first() ?? 'Staff' }})</span>
                         </div>
-                        <form action="{{ route('logout') }}" method="POST">
+                        <form action="{{ route('logout') }}" method="POST" class="flex-shrink-0">
                             @csrf
-                            <button type="submit" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-rose-600 font-bold text-xs hover:bg-rose-50 transition-all cursor-pointer">
+                            <button type="submit" class="px-3 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 font-bold text-xs hover:bg-rose-500 hover:text-white transition-all cursor-pointer">
                                 Keluar Akun
                             </button>
                         </form>
@@ -159,34 +135,25 @@
                 @endif
             @endauth
 
-            <!-- Action Buttons -->
-            <div class="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
+            <!-- Tombol Aksi -->
+            <div class="relative pt-1 flex flex-col sm:flex-row items-center justify-center gap-2.5">
                 <button onclick="window.location.reload();"
-                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-white hover:bg-slate-50 text-slate-800 font-bold text-xs border border-slate-300/80 shadow-xs flex items-center justify-center space-x-2 transition-all cursor-pointer">
-                    <svg class="w-4 h-4 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                    </svg>
-                    <span>Muat Ulang Halaman</span>
+                    class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-emerald-500 hover:from-sky-600 hover:to-emerald-600 text-white font-bold text-xs shadow-md shadow-sky-500/20 transition-all cursor-pointer">
+                    Muat Ulang Halaman
                 </button>
 
                 @guest
                     <a href="{{ route('login') }}"
-                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md shadow-slate-900/10 flex items-center justify-center space-x-2 transition-all">
-                        <svg class="w-4 h-4 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-                        </svg>
-                        <span>Masuk sebagai Direksi</span>
+                        class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 text-white font-bold text-xs shadow-md shadow-violet-500/20 transition-all">
+                        Masuk sebagai Direksi
                     </a>
                 @endguest
 
                 @auth
                     @if (auth()->user()->hasRole(\App\Support\Roles::MASTER))
                         <a href="{{ route('incoming-mails.index') }}"
-                            class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-md shadow-slate-900/10 flex items-center justify-center space-x-2 transition-all">
-                            <span>Buka Dashboard (Master)</span>
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3" />
-                            </svg>
+                            class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-700 hover:to-fuchsia-700 text-white font-bold text-xs shadow-md shadow-violet-500/20 transition-all">
+                            Buka Dashboard (Master) &rarr;
                         </a>
                     @endif
                 @endauth
@@ -196,10 +163,9 @@
     </div>
 
     <!-- Footer Branding -->
-    <footer class="mt-8 text-center text-xs text-slate-400 font-medium">
+    <footer class="mt-6 text-center text-xs text-slate-500 font-medium">
         &copy; {{ date('Y') }} Corporate Secretariat Repository &bull; Universitas Mercu Buana
     </footer>
 
 </body>
 </html>
-

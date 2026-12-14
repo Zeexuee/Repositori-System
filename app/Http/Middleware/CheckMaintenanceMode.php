@@ -15,7 +15,7 @@ class CheckMaintenanceMode
     /**
      * Handle an incoming request.
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -76,6 +76,7 @@ class CheckMaintenanceMode
             'logout',
             'up',
             'build/*',
+            'images/*',
             'livewire/*',
             'favicon.ico',
         ];
@@ -89,4 +90,3 @@ class CheckMaintenanceMode
         return false;
     }
 }
-
