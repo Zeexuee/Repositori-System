@@ -11,15 +11,28 @@
         $fieldLabels = \App\Support\DecreeStatus::fieldLabels();
         $previewUrl = route('document.download', ['path' => $decree->file_path, 'inline' => 1]);
         $downloadUrl = route('document.download', ['path' => $decree->file_path]);
+        if ($decree->isApproved()) {
+            $backUrl = route('decrees.catalog', array_filter([
+                'bureauKey' => $decree->owner_bureau_id ?? 'pusat',
+                'year' => $decree->issued_date?->format('Y'),
+            ]));
+            $backLabel = '← Kembali ke Katalog ' . ($decree->ownerBureau?->display_name ?? 'Pusat / Sekretariat');
+        } else {
+            $backTab = $isInternal
+                ? ($decree->isPendingReview() ? 'pending' : 'revision')
+                : 'my_submissions';
+            $backUrl = route('decrees.index', ['tab' => $backTab]);
+            $backLabel = '← Kembali ke Repositori SK';
+        }
     @endphp
 
     <div class="space-y-6">
         <!-- Header & Navigasi Kembali -->
         <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-5 border-b border-slate-200/80">
             <div class="space-y-2 min-w-0">
-                <a href="{{ route('decrees.index') }}"
+                <a href="{{ $backUrl }}"
                     class="inline-flex items-center px-3.5 py-1.5 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs transition-all">
-                    ← Kembali ke Repositori SK
+                    {{ $backLabel }}
                 </a>
 
                 <div class="flex flex-wrap items-center gap-2 pt-1">

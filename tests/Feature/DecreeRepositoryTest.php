@@ -61,8 +61,18 @@ class DecreeRepositoryTest extends TestCase
         $this->assertSame(DecreeStatus::APPROVAL_APPROVED, $staffDecree->approval_status);
         $this->assertCount(1, $staffDecree->histories);
 
-        // Biro lain langsung bisa melihat SK terbit yang Open Public
+        // Konsumsi flash session milik Staf terlebih dahulu sebelum berganti user pada test
+        $this->actingAs($staff)->get(route('decrees.show', $staffDecree))->assertOk();
+
+        // Biro lain langsung bisa melihat kartu Katalog SK Pusat/Sekretariat (SK 2026)
+        // dan melihat daftar SK tersebut pada halaman terpisah /decrees/catalog/pusat/2026
         $this->actingAs($biroB)->get(route('decrees.index'))
+            ->assertOk()
+            ->assertSee('Pusat / Sekretariat')
+            ->assertSee('SK 2026')
+            ->assertDontSee('001/SK-REK/XII/2026');
+
+        $this->actingAs($biroB)->get(route('decrees.catalog', ['bureauKey' => 'pusat', 'year' => '2026']))
             ->assertOk()
             ->assertSee('001/SK-REK/XII/2026');
 
@@ -85,11 +95,17 @@ class DecreeRepositoryTest extends TestCase
             ->assertOk()
             ->assertSee('002/SK-BAAK/XII/2026');
 
-        // Biro B BELUM boleh melihat SK Biro A yang masih pending_review
+        // Biro B BELUM boleh melihat SK Biro A yang masih pending_review baik di kartu Katalog maupun halaman Katalog Biro A
         $biroBCatalog = $this->actingAs($biroB)->get(route('decrees.index'))
             ->assertOk()
+            ->assertDontSee('002/SK-BAAK/XII/2026')
+            ->assertDontSee('Biro Akademik');
+        $this->assertFalse(collect($biroBCatalog->viewData('catalogCards'))->contains('key', $bureauA->id));
+
+        $biroAByBiroB = $this->actingAs($biroB)->get(route('decrees.catalog', ['bureauKey' => $bureauA->id]))
+            ->assertOk()
             ->assertDontSee('002/SK-BAAK/XII/2026');
-        $this->assertFalse($biroBCatalog->viewData('decrees')->contains('id', $biroDecree->id));
+        $this->assertFalse($biroAByBiroB->viewData('decrees')->contains('id', $biroDecree->id));
 
         $this->actingAs($biroB)->get(route('decrees.show', $biroDecree))
             ->assertForbidden();
@@ -226,8 +242,13 @@ class DecreeRepositoryTest extends TestCase
             $this->actingAs($authorized)->get(route('document.download', ['path' => $confidential->file_path]))->assertOk();
         }
 
-        // Yang TIDAK BERHAK (Biro Perpustakaan): diblokir di katalog, detail, download PDF, dan export Excel!
+        // Yang TIDAK BERHAK (Biro Perpustakaan): diblokir di kartu katalog, halaman katalog biro, detail, download PDF, dan export Excel!
         $this->actingAs($blockedUser)->get(route('decrees.index'))
+            ->assertOk()
+            ->assertDontSee('099/SK-CONF/XII/2026')
+            ->assertDontSee('Biro SDM');
+
+        $this->actingAs($blockedUser)->get(route('decrees.catalog', ['bureauKey' => $ownerBureau->id]))
             ->assertOk()
             ->assertDontSee('099/SK-CONF/XII/2026');
 
@@ -312,11 +333,79 @@ class DecreeRepositoryTest extends TestCase
             ->assertSee('025/SK-REK/2026')
             ->assertSee('Lihat SK Pengganti Terbaru');
 
-        // Filter default katalog menyembunyikan SK lama dan menampilkan info jumlah SK lama tersembunyi
-        $this->actingAs($biro)->get(route('decrees.index'))
+        // Filter default halaman katalog terpisah menyembunyikan SK lama dan menampilkan info jumlah SK lama tersembunyi
+        $this->actingAs($biro)->get(route('decrees.catalog', ['bureauKey' => $bureau->id]))
             ->assertOk()
             ->assertSee('025/SK-REK/2026')
+            ->assertDontSee('010/SK-REK/2024');
+
+        $this->actingAs($biro)->get(route('decrees.catalog', ['bureauKey' => 'pusat']))
+            ->assertOk()
             ->assertDontSee('010/SK-REK/2024')
             ->assertSee('1 SK lama / tidak berlaku');
+    }
+
+    public function test_internal_decree_tabs_order_and_separate_bureau_year_catalog_pages(): void
+    {
+        Storage::fake('local');
+
+        $staff = $this->userWithRole(Roles::STAFF);
+        $bureauA = Bureau::create(['name' => 'Biro Akademik', 'code' => 'BAAK']);
+        $bureauB = Bureau::create(['name' => 'Biro Keuangan', 'code' => 'KEU']);
+
+        // Buat 2 SK Terbit untuk Biro Akademik (2023 & 2025) dan 1 SK Terbit untuk Biro Keuangan (2024)
+        foreach ([
+            ['number' => '001/SK-BAAK/2023', 'title' => 'Pedoman Akademik 2023', 'date' => '2023-03-10', 'bureau' => $bureauA->id],
+            ['number' => '002/SK-BAAK/2025', 'title' => 'Pedoman Akademik 2025', 'date' => '2025-07-12', 'bureau' => $bureauA->id],
+            ['number' => '003/SK-KEU/2024', 'title' => 'Standar Biaya 2024', 'date' => '2024-05-01', 'bureau' => $bureauB->id],
+        ] as $item) {
+            $this->actingAs($staff)->post(route('decrees.store'), [
+                'decree_number' => $item['number'],
+                'title' => $item['title'],
+                'category' => 'SK Akademik',
+                'issued_date' => $item['date'],
+                'owner_bureau_id' => $item['bureau'],
+                'is_confidential' => '0',
+                'file' => $this->fakePdf(),
+            ])->assertRedirect();
+        }
+
+        // 1. Default tab Staf adalah Menunggu Review dengan urutan tab: Menunggu Review -> Perlu Revisi -> Katalog SK Terbit
+        $defaultResponse = $this->actingAs($staff)->get(route('decrees.index'));
+        $defaultResponse->assertOk()
+            ->assertSeeInOrder(['Menunggu Review', 'Perlu Revisi', 'Katalog SK Terbit']);
+        $this->assertSame('pending', $defaultResponse->viewData('tab'));
+
+        // 2. Tab Katalog SK menampilkan card per biro & per tahun, bukan daftar mentah semua SK
+        $catalogTab = $this->actingAs($staff)->get(route('decrees.index', ['tab' => 'catalog']));
+        $catalogTab->assertOk()
+            ->assertSee('Biro Akademik')
+            ->assertSee('Biro Keuangan')
+            ->assertSee('SK 2023')
+            ->assertSee('SK 2025')
+            ->assertSee('SK 2024')
+            ->assertDontSee('001/SK-BAAK/2023')
+            ->assertDontSee('003/SK-KEU/2024');
+
+        // 3. Halaman terpisah per biro & tahun hanya menampilkan data pilihan tersebut
+        $this->actingAs($staff)
+            ->get(route('decrees.catalog', ['bureauKey' => $bureauA->id, 'year' => '2023']))
+            ->assertOk()
+            ->assertSee('001/SK-BAAK/2023')
+            ->assertDontSee('002/SK-BAAK/2025')
+            ->assertDontSee('003/SK-KEU/2024');
+
+        // 4. Halaman terpisah per biro (semua tahun) menampilkan semua SK biro tersebut saja
+        $this->actingAs($staff)
+            ->get(route('decrees.catalog', ['bureauKey' => $bureauA->id]))
+            ->assertOk()
+            ->assertSee('001/SK-BAAK/2023')
+            ->assertSee('002/SK-BAAK/2025')
+            ->assertDontSee('003/SK-KEU/2024');
+
+        // 5. Bureau key tidak valid -> 404
+        $this->actingAs($staff)
+            ->get('/decrees/catalog/bukan-uuid-valid')
+            ->assertNotFound();
     }
 }

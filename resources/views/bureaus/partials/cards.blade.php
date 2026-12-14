@@ -83,7 +83,7 @@
                             <div class="flex flex-wrap gap-1.5">
                                 @foreach ($yearlyCounts as $year => $count)
                                     @if (ctype_digit((string) $year))
-                                        <a href="{{ route('decrees.index', ['bureau_id' => $bureau->id, 'year' => $year, 'validity' => 'all']) }}"
+                                        <a href="{{ route('decrees.catalog', ['bureauKey' => $bureau->id, 'year' => $year, 'validity' => 'all']) }}"
                                             title="Lihat {{ $count }} arsip SK {{ $bureau->name }} tahun {{ $year }}"
                                             class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-900 hover:text-white border border-slate-200 hover:border-slate-900 text-[11px] font-semibold text-slate-700 transition-colors group">
                                             <span>SK {{ $year }}</span>
@@ -133,7 +133,7 @@
 
                 <!-- Aksi Card -->
                 <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
-                    <a href="{{ route('decrees.index', ['bureau_id' => $bureau->id, 'validity' => 'all']) }}"
+                    <a href="{{ route('decrees.catalog', ['bureauKey' => $bureau->id, 'validity' => 'all']) }}"
                         class="text-[11px] font-semibold text-slate-600 hover:text-slate-900 hover:underline">
                         Lihat Semua SK
                     </a>

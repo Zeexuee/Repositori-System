@@ -48,6 +48,9 @@ Route::middleware(['auth'])->group(function () {
 
     // Repositori SK Kampus (Staf, Direksi, & Biro)
     Route::get('/decrees/export', [DecreeController::class, 'export'])->name('decrees.export');
+    Route::get('/decrees/catalog/{bureauKey}/{year?}', [DecreeController::class, 'catalog'])
+        ->where('year', '[0-9]{4}')
+        ->name('decrees.catalog');
     Route::post('/decrees/{decree}/approve', [DecreeController::class, 'approve'])->name('decrees.approve');
     Route::post('/decrees/{decree}/request-revision', [DecreeController::class, 'requestRevision'])->name('decrees.request-revision');
     Route::delete('/decrees/{decree}/attachments/{attachment}', [DecreeController::class, 'destroyAttachment'])->name('decrees.attachments.destroy');

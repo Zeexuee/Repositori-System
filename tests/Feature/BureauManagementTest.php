@@ -177,6 +177,8 @@ class BureauManagementTest extends TestCase
             ->assertSee('Biro Administrasi Akademik')
             ->assertSee('SK 2023')
             ->assertSee('SK 2025')
+            ->assertSee(route('decrees.catalog', ['bureauKey' => $bureauA->id, 'year' => '2023', 'validity' => 'all']), false)
+            ->assertSee(route('decrees.catalog', ['bureauKey' => $bureauA->id, 'validity' => 'all']), false)
             ->assertDontSee('SK 2024')
             ->assertDontSee('Kembali ke Repositori SK')
             ->assertDontSee('Daftar Akun Biro')

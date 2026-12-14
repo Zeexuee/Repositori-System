@@ -21,13 +21,18 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class DecreeController extends Controller
 {
     /**
-     * Halaman utama pencarian & katalog Repositori SK Kampus.
+     * Halaman utama Repositori SK Kampus.
+     *
+     * Urutan tab untuk Staf/Direksi: Menunggu Review -> Perlu Revisi -> Katalog SK Terbit.
+     * Tab Katalog SK menampilkan kartu ringkasan per Biro & per Tahun, sedangkan daftar SK
+     * dari Biro/Tahun yang dipilih dibuka pada halaman terpisah (`decrees.catalog`).
      */
     public function index(Request $request): View
     {
@@ -38,12 +43,13 @@ class DecreeController extends Controller
         $isInternal = $user->isInternalUser();
 
         $allowedTabs = $isInternal
-            ? ['catalog', 'pending', 'revision']
+            ? ['pending', 'revision', 'catalog']
             : ['catalog', 'my_submissions'];
 
-        $tab = (string) $request->query('tab', 'catalog');
+        $defaultTab = $isInternal ? 'pending' : 'catalog';
+        $tab = (string) $request->query('tab', $defaultTab);
         if (! in_array($tab, $allowedTabs, true)) {
-            $tab = 'catalog';
+            $tab = $defaultTab;
         }
 
         $search = trim((string) $request->query('search', ''));
@@ -51,50 +57,7 @@ class DecreeController extends Controller
         $category = trim((string) $request->query('category', ''));
         $bureauId = trim((string) $request->query('bureau_id', ''));
         $confidentiality = trim((string) $request->query('confidentiality', 'all'));
-        $validity = (string) $request->query('validity', $tab === 'catalog' ? 'active' : 'all');
-
-        $query = Decree::query()->visibleTo($user);
-
-        if ($tab === 'catalog') {
-            $query->where('approval_status', DecreeStatus::APPROVAL_APPROVED);
-        } elseif ($tab === 'pending' && $isInternal) {
-            $query->where('approval_status', DecreeStatus::APPROVAL_PENDING);
-        } elseif ($tab === 'revision' && $isInternal) {
-            $query->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION);
-        } elseif ($tab === 'my_submissions' && ! $isInternal) {
-            $query->where(function (Builder $q) use ($user): void {
-                $q->where('created_by', $user->id);
-                if ($user->bureau_id !== null) {
-                    $q->orWhere('owner_bureau_id', $user->bureau_id);
-                }
-            });
-        }
-
-        $this->applyFilters($query, $search, $year, $category, $bureauId, $confidentiality, $validity);
-
-        $decrees = $query->with([
-            'ownerBureau',
-            'allowedBureaus',
-            'creator',
-            'reviewer',
-            'replacedDecree',
-            'supersededByDecrees',
-        ])
-            ->withCount('attachments')
-            ->latest('issued_date')
-            ->latest('created_at')
-            ->paginate(15)
-            ->withQueryString();
-
-        // Hitung jumlah SK tidak berlaku yang cocok jika user sedang melihat tab catalog dengan filter active
-        $inactiveMatchingCount = 0;
-        if ($tab === 'catalog' && $validity === 'active') {
-            $inactiveQuery = Decree::query()
-                ->visibleTo($user)
-                ->where('approval_status', DecreeStatus::APPROVAL_APPROVED);
-            $this->applyFilters($inactiveQuery, $search, $year, $category, $bureauId, $confidentiality, 'inactive');
-            $inactiveMatchingCount = $inactiveQuery->count();
-        }
+        $validity = (string) $request->query('validity', 'all');
 
         $pendingCount = $isInternal ? Decree::pendingReview()->count() : 0;
         $revisionCount = $isInternal ? Decree::where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)->count() : 0;
@@ -112,21 +75,63 @@ class DecreeController extends Controller
             $myRevisionCount = (clone $ownBase)->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)->count();
         }
 
-        $categories = $this->availableCategories();
-        $years = Decree::visibleTo($user)
-            ->selectRaw('issued_date')
-            ->whereNotNull('issued_date')
-            ->get()
-            ->map(fn (Decree $d) => $d->issued_date?->format('Y'))
-            ->filter()
-            ->unique()
-            ->sortDesc()
-            ->values();
+        $catalogCards = [];
+        $decrees = null;
+        $categories = [];
+        $years = collect();
+        $bureaus = collect();
 
-        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+        if ($tab === 'catalog') {
+            $catalogCards = $this->buildCatalogCards($user, $search);
+        } else {
+            $query = Decree::query()->visibleTo($user);
+
+            if ($tab === 'pending' && $isInternal) {
+                $query->where('approval_status', DecreeStatus::APPROVAL_PENDING);
+            } elseif ($tab === 'revision' && $isInternal) {
+                $query->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION);
+            } elseif ($tab === 'my_submissions' && ! $isInternal) {
+                $query->where(function (Builder $q) use ($user): void {
+                    $q->where('created_by', $user->id);
+                    if ($user->bureau_id !== null) {
+                        $q->orWhere('owner_bureau_id', $user->bureau_id);
+                    }
+                });
+            }
+
+            $this->applyFilters($query, $search, $year, $category, $bureauId, $confidentiality, $validity);
+
+            $decrees = $query->with([
+                'ownerBureau',
+                'allowedBureaus',
+                'creator',
+                'reviewer',
+                'replacedDecree',
+                'supersededByDecrees',
+            ])
+                ->withCount('attachments')
+                ->latest('issued_date')
+                ->latest('created_at')
+                ->paginate(15)
+                ->withQueryString();
+
+            $categories = $this->availableCategories();
+            $years = Decree::visibleTo($user)
+                ->selectRaw('issued_date')
+                ->whereNotNull('issued_date')
+                ->get()
+                ->map(fn (Decree $d) => $d->issued_date?->format('Y'))
+                ->filter()
+                ->unique()
+                ->sortDesc()
+                ->values();
+
+            $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+        }
 
         return view('decrees.index', compact(
             'decrees',
+            'catalogCards',
             'tab',
             'isInternal',
             'search',
@@ -135,7 +140,6 @@ class DecreeController extends Controller
             'bureauId',
             'confidentiality',
             'validity',
-            'inactiveMatchingCount',
             'pendingCount',
             'revisionCount',
             'myPendingCount',
@@ -143,6 +147,123 @@ class DecreeController extends Controller
             'categories',
             'years',
             'bureaus'
+        ));
+    }
+
+    /**
+     * Halaman terpisah Katalog SK Terbit untuk satu Unit Biro (atau Pusat/Sekretariat) dan Tahun tertentu.
+     */
+    public function catalog(Request $request, string $bureauKey, ?string $year = null): View
+    {
+        Gate::authorize('viewAny', Decree::class);
+
+        /** @var User $user */
+        $user = $request->user();
+        $isInternal = $user->isInternalUser();
+
+        $bureau = null;
+        if ($bureauKey === 'pusat') {
+            $catalogTitle = 'Pusat / Sekretariat';
+            $catalogCode = null;
+            $catalogDescription = 'Surat Keputusan yang diterbitkan langsung oleh Pusat / Sekretariat.';
+        } else {
+            if (! Str::isUuid($bureauKey)) {
+                abort(404);
+            }
+
+            $bureau = Bureau::findOrFail($bureauKey);
+            $catalogTitle = $bureau->name;
+            $catalogCode = $bureau->code;
+            $catalogDescription = $bureau->description;
+        }
+
+        $selectedYear = $year !== null ? trim($year) : trim((string) $request->query('year', ''));
+        if ($selectedYear !== '' && ! preg_match('/^\d{4}$/', $selectedYear)) {
+            $selectedYear = '';
+        }
+
+        $search = trim((string) $request->query('search', ''));
+        $category = trim((string) $request->query('category', ''));
+        $confidentiality = trim((string) $request->query('confidentiality', 'all'));
+        $validity = (string) $request->query('validity', 'active');
+        if (! in_array($validity, ['active', 'all', 'inactive'], true)) {
+            $validity = 'active';
+        }
+
+        $scopeToBureau = static function (Builder $q) use ($bureau): void {
+            if ($bureau === null) {
+                $q->whereNull('owner_bureau_id');
+            } else {
+                $q->where('owner_bureau_id', $bureau->id);
+            }
+        };
+
+        $allBureauDecrees = Decree::query()
+            ->visibleTo($user)
+            ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
+            ->tap($scopeToBureau)
+            ->get(['issued_date', 'created_at']);
+
+        $bureauYearCounts = [];
+        foreach ($allBureauDecrees as $item) {
+            $yr = $item->issued_date?->format('Y') ?? $item->created_at?->format('Y');
+            if ($yr !== null && ctype_digit($yr)) {
+                $bureauYearCounts[$yr] = ($bureauYearCounts[$yr] ?? 0) + 1;
+            }
+        }
+        ksort($bureauYearCounts, SORT_NATURAL);
+        $totalBureauDecrees = $allBureauDecrees->count();
+
+        $query = Decree::query()
+            ->visibleTo($user)
+            ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
+            ->tap($scopeToBureau);
+
+        $this->applyFilters($query, $search, $selectedYear, $category, '', $confidentiality, $validity);
+
+        $decrees = $query->with([
+            'ownerBureau',
+            'allowedBureaus',
+            'creator',
+            'reviewer',
+            'replacedDecree',
+            'supersededByDecrees',
+        ])
+            ->withCount('attachments')
+            ->latest('issued_date')
+            ->latest('created_at')
+            ->paginate(15)
+            ->withQueryString();
+
+        $inactiveMatchingCount = 0;
+        if ($validity === 'active') {
+            $inactiveQuery = Decree::query()
+                ->visibleTo($user)
+                ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
+                ->tap($scopeToBureau);
+            $this->applyFilters($inactiveQuery, $search, $selectedYear, $category, '', $confidentiality, 'inactive');
+            $inactiveMatchingCount = $inactiveQuery->count();
+        }
+
+        $categories = $this->availableCategories();
+
+        return view('decrees.catalog', compact(
+            'bureau',
+            'bureauKey',
+            'catalogTitle',
+            'catalogCode',
+            'catalogDescription',
+            'selectedYear',
+            'bureauYearCounts',
+            'totalBureauDecrees',
+            'decrees',
+            'isInternal',
+            'search',
+            'category',
+            'confidentiality',
+            'validity',
+            'inactiveMatchingCount',
+            'categories'
         ));
     }
 
@@ -840,6 +961,116 @@ class DecreeController extends Controller
         }
 
         return $diff;
+    }
+
+    /**
+     * Susun kartu Katalog SK Terbit yang dikelompokkan per Unit Biro (termasuk Pusat/Sekretariat) dan per Tahun.
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private function buildCatalogCards(User $user, string $search = ''): array
+    {
+        $approvedDecrees = Decree::query()
+            ->visibleTo($user)
+            ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
+            ->get(['id', 'owner_bureau_id', 'issued_date', 'created_at', 'validity_status', 'expired_date']);
+
+        if ($approvedDecrees->isEmpty()) {
+            return [];
+        }
+
+        $bureauIds = $approvedDecrees
+            ->pluck('owner_bureau_id')
+            ->filter()
+            ->unique()
+            ->values()
+            ->all();
+
+        $bureausById = Bureau::query()
+            ->whereIn('id', $bureauIds)
+            ->get()
+            ->keyBy(fn (Bureau $b): string => (string) $b->id);
+
+        $grouped = [];
+
+        foreach ($approvedDecrees as $decree) {
+            $key = $decree->owner_bureau_id !== null ? (string) $decree->owner_bureau_id : 'pusat';
+            $year = $decree->issued_date?->format('Y')
+                ?? $decree->created_at?->format('Y')
+                ?? 'Lainnya';
+
+            if (! isset($grouped[$key])) {
+                $bureau = $key !== 'pusat' ? $bureausById->get($key) : null;
+                $grouped[$key] = [
+                    'key' => $key,
+                    'is_pusat' => $key === 'pusat',
+                    'name' => $bureau ? $bureau->name : 'Pusat / Sekretariat',
+                    'code' => $bureau?->code,
+                    'display_name' => $bureau ? $bureau->display_name : 'Pusat / Sekretariat',
+                    'description' => $bureau?->description,
+                    'total_count' => 0,
+                    'active_count' => 0,
+                    'years' => [],
+                ];
+            }
+
+            $isActive = $decree->isValidityActive();
+            $grouped[$key]['total_count']++;
+            if ($isActive) {
+                $grouped[$key]['active_count']++;
+            }
+
+            if (! isset($grouped[$key]['years'][$year])) {
+                $grouped[$key]['years'][$year] = [
+                    'total' => 0,
+                    'active' => 0,
+                ];
+            }
+
+            $grouped[$key]['years'][$year]['total']++;
+            if ($isActive) {
+                $grouped[$key]['years'][$year]['active']++;
+            }
+        }
+
+        foreach ($grouped as &$card) {
+            ksort($card['years'], SORT_NATURAL);
+        }
+        unset($card);
+
+        $cards = array_values($grouped);
+
+        usort($cards, static function (array $a, array $b): int {
+            if ($a['is_pusat'] !== $b['is_pusat']) {
+                return $a['is_pusat'] ? -1 : 1;
+            }
+
+            return strcasecmp((string) $a['name'], (string) $b['name']);
+        });
+
+        if ($search !== '') {
+            $needle = mb_strtolower($search);
+            $cards = array_values(array_filter($cards, static function (array $card) use ($needle): bool {
+                if (str_contains(mb_strtolower((string) $card['name']), $needle)) {
+                    return true;
+                }
+                if (filled($card['code'] ?? null) && str_contains(mb_strtolower((string) $card['code']), $needle)) {
+                    return true;
+                }
+                if (filled($card['description'] ?? null) && str_contains(mb_strtolower((string) $card['description']), $needle)) {
+                    return true;
+                }
+                foreach (array_keys($card['years']) as $yr) {
+                    if (str_contains(mb_strtolower((string) $yr), $needle) || str_contains(mb_strtolower('sk '.$yr), $needle)) {
+                        return true;
+                    }
+                }
+
+                return false;
+            }));
+        }
+
+        return $cards;
     }
 
     /**
