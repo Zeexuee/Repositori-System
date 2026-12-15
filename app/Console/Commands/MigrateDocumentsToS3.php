@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\BroadcastEmail;
+use App\Models\Decree;
+use App\Models\DecreeAttachment;
+use App\Models\DecreeHistory;
 use App\Models\IncomingMail;
 use App\Models\IncomingMailAttachment;
 use App\Models\IncomingMailDispositionRecipient;
@@ -14,6 +17,7 @@ use App\Models\OutgoingMailAttachment;
 use App\Models\OutgoingMailFileHistory;
 use App\Models\OutgoingMailReturnRecipient;
 use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
@@ -34,7 +38,7 @@ class MigrateDocumentsToS3 extends Command
      *
      * @var string
      */
-    protected $description = 'Salin seluruh berkas dokumen, tanda tangan, dan lampiran broadcast dari penyimpanan lokal ke S3/RustFS.';
+    protected $description = 'Salin seluruh berkas surat, SK kampus, tanda tangan, dan lampiran broadcast dari penyimpanan lokal ke S3/RustFS.';
 
     /**
      * Execute the console command.
@@ -87,16 +91,19 @@ class MigrateDocumentsToS3 extends Command
             if ($sourceDisk === null) {
                 if (! $dryRun && Storage::disk($targetDisk)->exists($path)) {
                     $skipped++;
+
                     continue;
                 }
                 $missing++;
                 $this->line(" <fg=yellow>[MISSING]</> {$path} (tidak ada di penyimpanan lokal)");
+
                 continue;
             }
 
             if ($dryRun) {
                 $this->line(" <fg=cyan>[DRY-RUN]</> {$sourceDisk}:{$path} -> {$targetDisk}:{$path}");
                 $uploaded++;
+
                 continue;
             }
 
@@ -108,6 +115,7 @@ class MigrateDocumentsToS3 extends Command
                     if ($stream === false || $stream === null) {
                         $failed++;
                         $this->line(" <fg=red>[ERROR]</> Gagal membaca stream {$sourceDisk}:{$path}");
+
                         continue;
                     }
 
@@ -122,6 +130,7 @@ class MigrateDocumentsToS3 extends Command
                     if (! $ok || ! Storage::disk($targetDisk)->exists($path)) {
                         $failed++;
                         $this->line(" <fg=red>[ERROR]</> Gagal verifikasi upload {$targetDisk}:{$path}");
+
                         continue;
                     }
 
@@ -172,56 +181,27 @@ class MigrateDocumentsToS3 extends Command
             }
         };
 
-        IncomingMail::withTrashed()->select(['file_path', 'document_photo_path', 'receipt_signature_path'])
-            ->chunk(200, static function ($rows) use ($register): void {
+        $collectLocal = static function (Builder $query, array $columns) use ($register): void {
+            $query->select($columns)->chunk(200, static function ($rows) use ($columns, $register): void {
                 foreach ($rows as $row) {
-                    $register($row->file_path, ['local']);
-                    $register($row->document_photo_path, ['local']);
-                    $register($row->receipt_signature_path, ['local']);
+                    foreach ($columns as $column) {
+                        $register($row->{$column}, ['local']);
+                    }
                 }
             });
+        };
 
-        IncomingMailAttachment::select(['file_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->file_path, ['local']);
-            }
-        });
-
-        IncomingMailReturnRecipient::select(['signature_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->signature_path, ['local']);
-            }
-        });
-
-        IncomingMailDispositionRecipient::select(['signature_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->signature_path, ['local']);
-            }
-        });
-
-        OutgoingMail::withTrashed()->select(['file_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->file_path, ['local']);
-            }
-        });
-
-        OutgoingMailAttachment::select(['file_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->file_path, ['local']);
-            }
-        });
-
-        OutgoingMailReturnRecipient::select(['signature_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->signature_path, ['local']);
-            }
-        });
-
-        OutgoingMailFileHistory::select(['file_path'])->chunk(200, static function ($rows) use ($register): void {
-            foreach ($rows as $row) {
-                $register($row->file_path, ['local']);
-            }
-        });
+        $collectLocal(IncomingMail::withTrashed(), ['file_path', 'document_photo_path', 'receipt_signature_path']);
+        $collectLocal(IncomingMailAttachment::query(), ['file_path']);
+        $collectLocal(IncomingMailReturnRecipient::query(), ['signature_path']);
+        $collectLocal(IncomingMailDispositionRecipient::query(), ['signature_path']);
+        $collectLocal(OutgoingMail::withTrashed(), ['file_path']);
+        $collectLocal(OutgoingMailAttachment::query(), ['file_path']);
+        $collectLocal(OutgoingMailReturnRecipient::query(), ['signature_path']);
+        $collectLocal(OutgoingMailFileHistory::query(), ['file_path']);
+        $collectLocal(Decree::withTrashed(), ['file_path']);
+        $collectLocal(DecreeAttachment::query(), ['file_path']);
+        $collectLocal(DecreeHistory::query(), ['previous_file_path']);
 
         BroadcastEmail::select(['attachments'])->chunk(200, static function ($rows) use ($register): void {
             foreach ($rows as $row) {
