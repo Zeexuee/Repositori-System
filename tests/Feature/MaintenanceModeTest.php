@@ -65,7 +65,7 @@ class MaintenanceModeTest extends TestCase
         $response->assertSee('Sistem Maintenance');
         $response->assertSee('Sedang ada maintenance database');
         $response->assertSee('16:00 WIB');
-        $response->assertSee('images/maintenance-cat.jpg');
+        $response->assertDontSee('maintenance-cat.jpg');
     }
 
     public function test_json_request_receives_503_json_when_maintenance_is_enabled(): void

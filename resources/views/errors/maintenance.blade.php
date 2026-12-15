@@ -94,25 +94,20 @@
             flex-shrink: 0;
         }
 
-        .cat-frame {
-            width: 132px;
-            height: 132px;
-            border-radius: 18px;
-            background-color: #eeeeee;
-            border: 1px solid #e2e8f0;
-            overflow: hidden;
+        .alert-mark {
+            width: 64px;
+            height: 64px;
+            border-radius: 9999px;
+            background-color: #f1f5f9;
+            border: 1.5px solid #cbd5e1;
+            color: #0f172a;
+            font-size: 32px;
+            font-weight: 700;
+            line-height: 1;
             display: flex;
             align-items: center;
             justify-content: center;
-        }
-
-        .cat-frame img {
-            width: 132px;
-            height: 132px;
-            max-width: 100%;
-            max-height: 100%;
-            object-fit: contain;
-            display: block;
+            user-select: none;
         }
 
         .title {
@@ -162,11 +157,6 @@
             .maintenance-card {
                 padding: 26px 20px;
             }
-            .cat-frame,
-            .cat-frame img {
-                width: 116px;
-                height: 116px;
-            }
             .title {
                 font-size: 20px;
             }
@@ -191,13 +181,8 @@
                     <span>Mode Pemeliharaan Sedang Aktif</span>
                 </div>
 
-                <!-- Foto Kucing Teknisi -->
-                <div class="cat-frame">
-                    <img src="{{ asset('images/maintenance-cat.jpg') }}"
-                        width="132"
-                        height="132"
-                        alt="Kucing teknisi sedang memperbaiki sistem">
-                </div>
+                <!-- Tanda Seru -->
+                <div class="alert-mark" aria-hidden="true">!</div>
 
                 <!-- Judul & Pesan -->
                 <h1 class="title">
