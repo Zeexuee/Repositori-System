@@ -59,7 +59,9 @@ class MigrateDocumentsToS3 extends Command
             try {
                 Storage::disk($targetDisk)->exists('__connection_probe__');
             } catch (Throwable $exception) {
-                $this->components->error("Gagal terhubung ke disk [{$targetDisk}]: {$exception->getMessage()}");
+                $detail = $exception->getPrevious()?->getMessage();
+                $message = $detail ? "{$exception->getMessage()} ({$detail})" : $exception->getMessage();
+                $this->components->error("Gagal terhubung ke disk [{$targetDisk}]: {$message}");
 
                 return self::FAILURE;
             }

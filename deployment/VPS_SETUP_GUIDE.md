@@ -4,7 +4,7 @@ Panduan ini disusun untuk pemindahan aplikasi dari server hosted ke **VPS Ubuntu
 
 > **Arsitektur:**
 > - **Aplikasi Laravel + Nginx + PHP 8.3 + MySQL + Redis** berada di `/var/www/repository`.
-> - **Server S3 (RustFS)** berjalan terpisah dalam container Docker di `127.0.0.1:9000` (tertutup dari internet publik) dan menyimpan data ke folder terpisah `/var/lib/rustfs-data`.
+> - **Server S3 (RustFS)** berjalan terpisah dalam container Docker di `127.0.0.1:9000` (tertutup dari internet publik) dan menyimpan data di Docker volume terpisah `rustfs-data` (di luar folder proyek aplikasi).
 > - Semua dokumen tetap diakses aman melalui sistem otorisasi Laravel (`/download-document`).
 
 ---
@@ -46,13 +46,7 @@ sudo usermod -aG docker $USER
 
 ## 2. Pasang & Jalankan RustFS (Server S3 Mandiri)
 
-1. Buat folder penyimpanan fisik **di luar folder aplikasi** dengan kepemilikan UID/GID `10001:10001` (wajib untuk container RustFS):
-   ```bash
-   sudo mkdir -p /var/lib/rustfs-data
-   sudo chown -R 10001:10001 /var/lib/rustfs-data
-   ```
-
-2. Setelah kode proyek di-clone ke `/var/www/repository`, masuk ke folder RustFS dan buat file `.env`:
+1. Setelah kode proyek di-clone ke `/var/www/repository`, masuk ke folder RustFS dan buat file `.env`:
    ```bash
    cd /var/www/repository/deployment/rustfs
    cp .env.example .env
@@ -60,13 +54,15 @@ sudo usermod -aG docker $USER
    ```
    Ganti `RUSTFS_ACCESS_KEY` dan `RUSTFS_SECRET_KEY` dengan nilai acak yang kuat (jangan gunakan default `rustfsadmin`).
 
-3. Jalankan RustFS:
+   *(Catatan: Secara default `docker-compose.yml` memakai Docker named volume `rustfs-data` yang otomatis menggunakan filesystem `ext4` di `/var/lib/docker/volumes/...` di luar folder proyek. Jika Anda memakai disk tambahan khusus di VPS Linux seperti `/mnt/storage/rustfs-data`, ubah `volumes:` di `docker-compose.yml` ke path host tersebut dan jalankan `sudo chown -R 10001:10001 /mnt/storage/rustfs-data`.)*
+
+2. Jalankan RustFS:
    ```bash
    docker compose up -d
    docker compose ps
    ```
 
-4. **Buat Bucket `sekretariat-repository` (Private!)** lewat Web Console RustFS dari laptop Anda menggunakan **SSH Tunnel**:
+3. **Buat Bucket `sekretariat-repository` (Private!)** lewat Web Console RustFS dari laptop Anda menggunakan **SSH Tunnel**:
    Jalankan perintah ini di terminal laptop Anda:
    ```bash
    ssh -L 9001:127.0.0.1:9001 root@IP_VPS
@@ -221,4 +217,4 @@ sudo usermod -aG docker $USER
 
 Pastikan 2 komponen berikut rutin di-backup (misal lewat cron harian ke storage eksternal/Google Drive/rclone):
 1. **Database MySQL:** `mysqldump -u repo_user -pPASSWORD repositori_rektorat > db_backup.sql`
-2. **Data S3 RustFS:** Backup seluruh isi folder **`/var/lib/rustfs-data`**.
+2. **Data S3 RustFS:** Backup berkala bucket `sekretariat-repository` (misal dengan `rclone sync` dari S3 lokal) atau isi volume Docker **`rustfs-data`**.
