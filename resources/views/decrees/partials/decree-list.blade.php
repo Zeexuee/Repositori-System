@@ -45,6 +45,10 @@
                                 Perlu Revisi
                             </span>
                         @endif
+
+                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white text-slate-700 border border-slate-300">
+                            {{ \App\Support\DecreeStatus::submissionShortLabel($decree->submission_type) }}
+                        </span>
                     </div>
 
                     <!-- Title -->

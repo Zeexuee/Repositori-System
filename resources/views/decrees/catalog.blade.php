@@ -40,16 +40,14 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
-                <button type="button"
-                    onclick="window.dispatchEvent(new CustomEvent('open-export-excel-modal', { detail: { search: document.querySelector('#catalog-search-input')?.value || '' } }))"
-                    class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer">
-                    Export Excel
-                </button>
-
                 @can('create', App\Models\Decree::class)
-                    <a href="{{ route('decrees.create') }}"
+                    <a href="{{ route('decrees.create', ['mode' => 'signed_upload']) }}"
                         class="inline-flex items-center px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs">
-                        + Unggah SK Baru
+                        + Upload SK Bertanda Tangan
+                    </a>
+                    <a href="{{ route('decrees.create', ['mode' => 'new_proposal']) }}"
+                        class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs transition-all">
+                        + Ajukan SK Baru
                     </a>
                 @endcan
             </div>
@@ -159,12 +157,5 @@
                 : "Belum ada dokumen SK terbit untuk {$catalogTitle} dengan filter saat ini.",
         ])
     </div>
-
-    @include('partials.export-excel-modal', [
-        'exportUrl' => route('decrees.export'),
-        'title' => 'Export Excel — Repositori SK',
-        'dateBasisNote' => 'Rentang waktu disaring berdasarkan Tanggal Ditetapkan SK.',
-        'mode' => 'decree',
-    ])
 @endsection
 

@@ -10,6 +10,12 @@ namespace App\Support;
  */
 final class DecreeStatus
 {
+    public const SUBMISSION_SIGNED_UPLOAD = 'signed_upload';
+
+    public const SUBMISSION_NEW_PROPOSAL = 'new_proposal';
+
+    public const DEFAULT_CATEGORY = 'SK Lainnya';
+
     public const APPROVAL_PENDING = 'pending_review';
 
     public const APPROVAL_APPROVED = 'approved';
@@ -51,6 +57,49 @@ final class DecreeStatus
             'SK Kepanitiaan',
             'SK Lainnya',
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function submissionTypes(): array
+    {
+        return [
+            self::SUBMISSION_SIGNED_UPLOAD,
+            self::SUBMISSION_NEW_PROPOSAL,
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function submissionLabels(): array
+    {
+        return [
+            self::SUBMISSION_SIGNED_UPLOAD => 'Upload SK Bertanda Tangan',
+            self::SUBMISSION_NEW_PROPOSAL => 'Pengajuan SK Baru',
+        ];
+    }
+
+    public static function submissionLabel(?string $type): string
+    {
+        return self::submissionLabels()[$type ?? ''] ?? 'Upload SK Bertanda Tangan';
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function submissionShortLabels(): array
+    {
+        return [
+            self::SUBMISSION_SIGNED_UPLOAD => 'Arsip TTD',
+            self::SUBMISSION_NEW_PROPOSAL => 'Pengajuan Baru',
+        ];
+    }
+
+    public static function submissionShortLabel(?string $type): string
+    {
+        return self::submissionShortLabels()[$type ?? ''] ?? 'Arsip TTD';
     }
 
     /**

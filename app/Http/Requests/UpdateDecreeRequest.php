@@ -24,9 +24,11 @@ class UpdateDecreeRequest extends FormRequest
         /** @var Decree|null $decree */
         $decree = $this->route('decree');
 
+        $requireDecreeNumber = $decree === null || $decree->isSignedUpload() || $decree->isApproved();
+
         return [
             'decree_number' => [
-                'required',
+                $requireDecreeNumber ? 'required' : 'nullable',
                 'string',
                 'max:255',
                 Rule::unique('decrees', 'decree_number')
@@ -34,7 +36,7 @@ class UpdateDecreeRequest extends FormRequest
                     ->ignore($decree?->id),
             ],
             'title' => ['required', 'string', 'max:500'],
-            'category' => ['required', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:120'],
             'signer_official' => ['nullable', 'string', 'max:255'],
             'issued_date' => ['required', 'date'],
             'effective_date' => ['nullable', 'date'],

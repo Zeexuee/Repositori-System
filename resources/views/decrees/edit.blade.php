@@ -25,10 +25,15 @@
         </div>
 
         <!-- Peringatan Riwayat Perubahan & Re-Approval -->
-        @if (! $isInternal)
+        @if (! $isInternal && $decree->isNewProposal())
             <div class="p-4 rounded-2xl bg-slate-100 border-l-4 border-l-slate-900 text-xs text-slate-800 leading-relaxed">
                 <strong class="text-slate-900">Perhatian Sebelum Mengedit:</strong>
-                Setiap perubahan pada data atau berkas SK ini akan <strong>tercatat lengkap di Riwayat Perubahan</strong>, dan status SK akan otomatis kembali menjadi <strong>Menunggu Review</strong> agar ditinjau ulang oleh Staf / Direksi.
+                Setiap perubahan pada pengajuan SK baru ini akan <strong>tercatat lengkap di Riwayat Perubahan</strong>, dan status pengajuan akan otomatis kembali menjadi <strong>Menunggu Review</strong> agar ditinjau ulang oleh Staf / Direksi.
+            </div>
+        @elseif (! $isInternal)
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                <strong class="text-slate-900">Riwayat Perubahan Tercatat Otomatis:</strong>
+                Karena dokumen ini merupakan SK bertanda tangan langsung, perubahan yang Anda simpan tetap berstatus <strong>Terbit</strong> di Katalog SK dan tercatat lengkap pada <strong>Riwayat Perubahan SK</strong> (beserta arsip PDF versi sebelumnya jika berkas utama diganti).
             </div>
         @else
             <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
@@ -74,19 +79,26 @@
                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                         <label for="decree_number" class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Nomor SK <span class="text-slate-900">*</span>
+                            Nomor SK
+                            @if ($decree->isNewProposal() && ! $decree->isApproved())
+                                <span class="text-slate-400 font-normal">(Opsional)</span>
+                            @else
+                                <span class="text-slate-900">*</span>
+                            @endif
                         </label>
                         <input type="text" id="decree_number" name="decree_number"
-                            value="{{ old('decree_number', $decree->decree_number) }}" required
+                            value="{{ old('decree_number', $decree->decree_number) }}"
+                            {{ ($decree->isNewProposal() && ! $decree->isApproved()) ? '' : 'required' }}
                             class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
                     </div>
 
                     <div>
                         <label for="category" class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Kategori SK <span class="text-slate-900">*</span>
+                            Kategori SK <span class="text-slate-400 font-normal">(Opsional)</span>
                         </label>
                         <input type="text" id="category" name="category" list="decree-categories-list"
-                            value="{{ old('category', $decree->category) }}" required
+                            value="{{ old('category', $decree->category) }}"
+                            placeholder="Default: {{ \App\Support\DecreeStatus::DEFAULT_CATEGORY }}"
                             class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
                         <datalist id="decree-categories-list">
                             @foreach ($categories as $cat)
@@ -265,18 +277,12 @@
 
                 <div class="grid grid-cols-1 {{ $isInternal ? 'md:grid-cols-2' : '' }} gap-4 pt-3 border-t border-slate-100">
                     <div>
-                        <label for="replaces_decree_id" class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Menggantikan SK Lama (Opsional)
-                        </label>
-                        <select id="replaces_decree_id" name="replaces_decree_id"
-                            class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
-                            <option value="">Tidak menggantikan SK lama</option>
-                            @foreach ($replaceableDecrees as $oldSk)
-                                <option value="{{ $oldSk->id }}" {{ old('replaces_decree_id', $decree->replaces_decree_id) === $oldSk->id ? 'selected' : '' }}>
-                                    [{{ $oldSk->decree_number }}] {{ \Illuminate\Support\Str::limit($oldSk->title, 70) }}
-                                </option>
-                            @endforeach
-                        </select>
+                        @include('decrees.partials.replaceable-decree-combobox', [
+                            'label' => 'Menggantikan SK Lama',
+                            'initialReplaceableDecrees' => $initialReplaceableDecrees,
+                            'selectedReplaceable' => $selectedReplaceable,
+                            'excludeId' => $decree->id,
+                        ])
                     </div>
 
                     @if ($isInternal)
@@ -314,7 +320,7 @@
                 </a>
                 <button type="submit" :disabled="loading"
                     class="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50">
-                    <span x-show="!loading">{{ $isInternal ? 'Simpan Perubahan' : 'Simpan & Ajukan Review Ulang' }}</span>
+                    <span x-show="!loading">{{ (! $isInternal && $decree->isNewProposal()) ? 'Simpan & Ajukan Review Ulang' : 'Simpan Perubahan' }}</span>
                     <span x-show="loading" x-cloak>Menyimpan...</span>
                 </button>
             </div>

@@ -9,7 +9,7 @@
             <div>
                 <div class="flex flex-wrap items-center gap-2.5">
                     <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
-                        Repositori SK Kampus
+                        Repositori Surat Keputusan
                     </h1>
                     @if (! $isInternal && auth()->user()?->bureau)
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-900 text-white">
@@ -23,12 +23,6 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5">
-                <button type="button"
-                    onclick="window.dispatchEvent(new CustomEvent('open-export-excel-modal', { detail: { search: document.querySelector('#decree-search-input')?.value || '' } }))"
-                    class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition-all shadow-2xs cursor-pointer">
-                    Export Excel
-                </button>
-
                 @if ($isInternal)
                     <a href="{{ route('bureaus.index') }}"
                         class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition-all shadow-2xs">
@@ -36,10 +30,24 @@
                     </a>
                 @endif
 
+                <a href="https://drive.google.com/drive/folders/1ve7SCTSk244eD0qwGOfbJV1ZTRIHlH1B?usp=sharing"
+                    target="_blank" rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl transition-all shadow-2xs">
+                    <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                            d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                    </svg>
+                    <span>Unduh Template</span>
+                </a>
+
                 @can('create', App\Models\Decree::class)
-                    <a href="{{ route('decrees.create') }}"
+                    <a href="{{ route('decrees.create', ['mode' => 'signed_upload']) }}"
                         class="inline-flex items-center px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs">
-                        + Unggah SK Baru
+                        + Upload SK Bertanda Tangan
+                    </a>
+                    <a href="{{ route('decrees.create', ['mode' => 'new_proposal']) }}"
+                        class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs transition-all">
+                        + Ajukan SK Baru
                     </a>
                 @endcan
             </div>
@@ -231,7 +239,7 @@
                             class="w-full sm:w-auto px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer">
                             Cari SK
                         </button>
-                        @if ($search !== '' || $year !== '' || $category !== '' || $bureauId !== '' || $confidentiality !== 'all' || $validity !== 'all')
+                        @if ($search !== '' || ($tab !== 'my_submissions' && ($year !== '' || $category !== '' || $bureauId !== '' || $confidentiality !== 'all' || $validity !== 'all')))
                             <a href="{{ route('decrees.index', ['tab' => $tab]) }}"
                                 class="px-4 py-3 bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 text-xs font-semibold rounded-xl transition-all whitespace-nowrap">
                                 Reset
@@ -240,83 +248,84 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                    <div>
-                        <label for="filter_year" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Tahun</label>
-                        <select id="filter_year" name="year" onchange="this.form.submit()"
-                            class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                            <option value="">Semua Tahun</option>
-                            @foreach ($years as $yr)
-                                <option value="{{ $yr }}" {{ $year === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                @if ($tab !== 'my_submissions')
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                        <div>
+                            <label for="filter_year" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Tahun</label>
+                            <select id="filter_year" name="year" onchange="this.form.submit()"
+                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="">Semua Tahun</option>
+                                @foreach ($years as $yr)
+                                    <option value="{{ $yr }}" {{ $year === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <div>
-                        <label for="filter_category" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Kategori SK</label>
-                        <select id="filter_category" name="category" onchange="this.form.submit()"
-                            class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                            <option value="">Semua Kategori</option>
-                            @foreach ($categories as $cat)
-                                <option value="{{ $cat }}" {{ $category === $cat ? 'selected' : '' }}>{{ $cat }}</option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div>
+                            <label for="filter_category" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Kategori SK</label>
+                            <select id="filter_category" name="category" onchange="this.form.submit()"
+                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="">Semua Kategori</option>
+                                @foreach ($categories as $cat)
+                                    <option value="{{ $cat }}" {{ $category === $cat ? 'selected' : '' }}>{{ $cat }}</option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <div>
-                        <label for="filter_bureau" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Biro / Unit</label>
-                        <select id="filter_bureau" name="bureau_id" onchange="this.form.submit()"
-                            class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                            <option value="">Semua Biro</option>
-                            @foreach ($bureaus as $bureau)
-                                <option value="{{ $bureau->id }}" {{ $bureauId === $bureau->id ? 'selected' : '' }}>
-                                    {{ $bureau->display_name }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div>
+                            <label for="filter_bureau" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Biro / Unit</label>
+                            <select id="filter_bureau" name="bureau_id" onchange="this.form.submit()"
+                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="">Semua Biro</option>
+                                @foreach ($bureaus as $bureau)
+                                    <option value="{{ $bureau->id }}" {{ $bureauId === $bureau->id ? 'selected' : '' }}>
+                                        {{ $bureau->display_name }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
 
-                    <div>
-                        <label for="filter_validity" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status Berlaku</label>
-                        <select id="filter_validity" name="validity" onchange="this.form.submit()"
-                            class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                            <option value="all" {{ $validity === 'all' ? 'selected' : '' }}>Semua Status Berlaku</option>
-                            <option value="active" {{ $validity === 'active' ? 'selected' : '' }}>Hanya Masih Berlaku</option>
-                            <option value="inactive" {{ $validity === 'inactive' ? 'selected' : '' }}>Tidak Berlaku / Dicabut</option>
-                        </select>
-                    </div>
+                        <div>
+                            <label for="filter_validity" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status Berlaku</label>
+                            <select id="filter_validity" name="validity" onchange="this.form.submit()"
+                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="all" {{ $validity === 'all' ? 'selected' : '' }}>Semua Status Berlaku</option>
+                                <option value="active" {{ $validity === 'active' ? 'selected' : '' }}>Hanya Masih Berlaku</option>
+                                <option value="inactive" {{ $validity === 'inactive' ? 'selected' : '' }}>Tidak Berlaku / Dicabut</option>
+                            </select>
+                        </div>
 
-                    <div>
-                        <label for="filter_confidentiality" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Sifat Dokumen</label>
-                        <select id="filter_confidentiality" name="confidentiality" onchange="this.form.submit()"
-                            class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                            <option value="all" {{ $confidentiality === 'all' ? 'selected' : '' }}>Semua Sifat</option>
-                            <option value="public" {{ $confidentiality === 'public' ? 'selected' : '' }}>Terbuka (Semua Biro)</option>
-                            <option value="confidential" {{ $confidentiality === 'confidential' ? 'selected' : '' }}>Confidential (Rahasia)</option>
-                        </select>
+                        <div>
+                            <label for="filter_confidentiality" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Sifat Dokumen</label>
+                            <select id="filter_confidentiality" name="confidentiality" onchange="this.form.submit()"
+                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                <option value="all" {{ $confidentiality === 'all' ? 'selected' : '' }}>Semua Sifat</option>
+                                <option value="public" {{ $confidentiality === 'public' ? 'selected' : '' }}>Terbuka (Semua Biro)</option>
+                                <option value="confidential" {{ $confidentiality === 'confidential' ? 'selected' : '' }}>Confidential (Rahasia)</option>
+                            </select>
+                        </div>
                     </div>
-                </div>
+                @endif
             </form>
 
             @include('decrees.partials.decree-list', [
                 'decrees' => $decrees,
                 'isInternal' => $isInternal,
                 'listContextLabel' => $tab === 'pending'
-                    ? 'Antrean SK unggahan Biro menunggu persetujuan'
-                    : ($tab === 'revision' ? 'Daftar SK yang memerlukan perbaikan' : 'Daftar pengajuan SK dari biro Anda'),
-                'emptyMessage' => $tab === 'pending'
-                    ? 'Saat ini belum ada pengajuan SK dari Biro yang menunggu persetujuan.'
+                    ? 'Antrean pengajuan SK baru dari Biro menunggu persetujuan'
                     : ($tab === 'revision'
-                        ? 'Tidak ada SK yang sedang dalam status revisi.'
-                        : 'Belum ada pengajuan SK yang cocok dengan filter Anda.'),
+                        ? 'Daftar pengajuan SK yang memerlukan perbaikan'
+                        : ($search !== ''
+                            ? 'Hasil pencarian seluruh SK & pengajuan dari biro Anda'
+                            : 'Daftar pengajuan SK baru biro Anda yang menunggu review atau revisi')),
+                'emptyMessage' => $tab === 'pending'
+                    ? 'Saat ini belum ada pengajuan SK baru dari Biro yang menunggu persetujuan.'
+                    : ($tab === 'revision'
+                        ? 'Tidak ada pengajuan SK yang sedang dalam status revisi.'
+                        : ($search !== ''
+                            ? 'Tidak ada SK atau pengajuan yang cocok dengan pencarian Anda.'
+                            : 'Belum ada pengajuan SK baru yang menunggu review atau perlu revisi.')),
             ])
         @endif
     </div>
-
-    @include('partials.export-excel-modal', [
-        'exportUrl' => route('decrees.export'),
-        'title' => 'Export Excel — Repositori SK',
-        'dateBasisNote' => 'Rentang waktu disaring berdasarkan Tanggal Ditetapkan SK.',
-        'mode' => 'decree',
-    ])
 @endsection

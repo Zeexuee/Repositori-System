@@ -32,6 +32,7 @@ class Decree extends Model
         'file_name',
         'file_size',
         'mime_type',
+        'submission_type',
         'approval_status',
         'review_note',
         'reviewed_by',
@@ -157,6 +158,44 @@ class Decree extends Model
     public function isApproved(): bool
     {
         return $this->approval_status === DecreeStatus::APPROVAL_APPROVED;
+    }
+
+    public function isSignedUpload(): bool
+    {
+        return $this->submission_type === DecreeStatus::SUBMISSION_SIGNED_UPLOAD;
+    }
+
+    public function isNewProposal(): bool
+    {
+        return ($this->submission_type ?? DecreeStatus::SUBMISSION_NEW_PROPOSAL) === DecreeStatus::SUBMISSION_NEW_PROPOSAL;
+    }
+
+    public function hasTemporaryProposalNumber(): bool
+    {
+        return str_starts_with((string) $this->decree_number, 'USULAN-');
+    }
+
+    /**
+     * Hasilkan nomor pengajuan sementara yang unik untuk usulan SK baru tanpa nomor resmi.
+     */
+    public static function nextProposalNumber(?string $year = null): string
+    {
+        $targetYear = ($year !== null && preg_match('/^\d{4}$/', $year)) ? $year : now()->format('Y');
+        $prefix = "USULAN-{$targetYear}-";
+
+        $highest = self::withTrashed()
+            ->where('decree_number', 'like', $prefix.'%')
+            ->pluck('decree_number')
+            ->reduce(static function (int $max, string $number) use ($prefix): int {
+                $suffix = substr($number, strlen($prefix));
+                if (ctype_digit($suffix)) {
+                    return max($max, (int) $suffix);
+                }
+
+                return $max;
+            }, 0);
+
+        return sprintf('%s%04d', $prefix, $highest + 1);
     }
 
     public function isPendingReview(): bool

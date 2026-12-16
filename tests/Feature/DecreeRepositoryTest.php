@@ -408,4 +408,305 @@ class DecreeRepositoryTest extends TestCase
             ->get('/decrees/catalog/bukan-uuid-valid')
             ->assertNotFound();
     }
+
+    public function test_my_submissions_tab_only_shows_unapproved_decrees_unless_searched_and_hides_filters(): void
+    {
+        Storage::fake('local');
+
+        $staff = $this->userWithRole(Roles::STAFF);
+        $bureau = Bureau::create(['name' => 'Biro SDM', 'code' => 'SDM']);
+        $biro = $this->userWithRole(Roles::BIRO, $bureau);
+
+        foreach ([
+            ['number' => '101/SK-SDM/2026', 'title' => 'SK Menunggu Review'],
+            ['number' => '102/SK-SDM/2026', 'title' => 'SK Perlu Revisi'],
+            ['number' => '103/SK-SDM/2026', 'title' => 'SK Sudah Terbit Disetujui'],
+        ] as $item) {
+            $this->actingAs($biro)->post(route('decrees.store'), [
+                'decree_number' => $item['number'],
+                'title' => $item['title'],
+                'category' => 'SK Kepegawaian / SDM',
+                'issued_date' => '2026-12-10',
+                'is_confidential' => '0',
+                'file' => $this->fakePdf(),
+            ])->assertRedirect();
+        }
+
+        $revisionDecree = Decree::where('decree_number', '102/SK-SDM/2026')->firstOrFail();
+        $this->actingAs($staff)->post(route('decrees.request-revision', $revisionDecree), [
+            'review_note' => 'Lengkapi lampiran.',
+        ])->assertRedirect();
+
+        $approvedDecree = Decree::where('decree_number', '103/SK-SDM/2026')->firstOrFail();
+        $this->actingAs($staff)->post(route('decrees.approve', $approvedDecree))->assertRedirect();
+
+        // Konsumsi flash session milik Staf sebelum berganti ke akun Biro
+        $this->actingAs($staff)->get(route('decrees.show', $approvedDecree))->assertOk();
+
+        // Tanpa pencarian: hanya pending_review dan needs_revision yang tampil; yang sudah di-ACC disembunyikan; filter dropdown tidak dirender
+        $this->actingAs($biro)->get(route('decrees.index', ['tab' => 'my_submissions']))
+            ->assertOk()
+            ->assertSee('101/SK-SDM/2026')
+            ->assertSee('102/SK-SDM/2026')
+            ->assertDontSee('103/SK-SDM/2026')
+            ->assertDontSee('id="filter_year"', false)
+            ->assertDontSee('id="filter_category"', false)
+            ->assertDontSee('id="filter_bureau"', false)
+            ->assertDontSee('id="filter_validity"', false)
+            ->assertDontSee('id="filter_confidentiality"', false);
+
+        // Dengan pencarian di search bar: SK yang sudah di-ACC tetap dapat ditemukan
+        $this->actingAs($biro)->get(route('decrees.index', ['tab' => 'my_submissions', 'search' => '103/SK-SDM/2026']))
+            ->assertOk()
+            ->assertSee('103/SK-SDM/2026')
+            ->assertDontSee('101/SK-SDM/2026');
+    }
+
+    public function test_replaceable_decree_search_endpoint_filters_and_respects_visibility_and_renders_on_create_and_edit(): void
+    {
+        Storage::fake('local');
+
+        $staff = $this->userWithRole(Roles::STAFF);
+        $bureauA = Bureau::create(['name' => 'Biro SDM', 'code' => 'SDM']);
+        $bureauB = Bureau::create(['name' => 'Biro Perpustakaan', 'code' => 'PERPUS']);
+        $biroA = $this->userWithRole(Roles::BIRO, $bureauA);
+        $biroB = $this->userWithRole(Roles::BIRO, $bureauB);
+
+        // 1. SK Terbit publik milik Biro SDM
+        $this->actingAs($staff)->post(route('decrees.store'), [
+            'decree_number' => '201/SK-SDM/2026',
+            'title' => 'Pedoman Rekrutmen Pegawai',
+            'category' => 'SK Kepegawaian / SDM',
+            'issued_date' => '2026-11-01',
+            'owner_bureau_id' => $bureauA->id,
+            'is_confidential' => '0',
+            'file' => $this->fakePdf(),
+        ])->assertRedirect();
+
+        // 2. SK Terbit confidential milik Biro SDM (tidak mengizinkan Biro Perpustakaan)
+        $this->actingAs($staff)->post(route('decrees.store'), [
+            'decree_number' => '202/SK-SDM-CONF/2026',
+            'title' => 'Skala Gaji Internal Khusus',
+            'category' => 'SK Keuangan',
+            'issued_date' => '2026-11-05',
+            'owner_bureau_id' => $bureauA->id,
+            'is_confidential' => '1',
+            'file' => $this->fakePdf(),
+        ])->assertRedirect();
+
+        // 3. SK Pending milik Biro SDM (belum terbit)
+        $this->actingAs($biroA)->post(route('decrees.store'), [
+            'decree_number' => '203/SK-SDM-PEND/2026',
+            'title' => 'Draft Pengajuan Pending',
+            'category' => 'SK Kepegawaian / SDM',
+            'issued_date' => '2026-11-10',
+            'is_confidential' => '0',
+            'file' => $this->fakePdf(),
+        ])->assertRedirect();
+
+        $publicSdm = Decree::where('decree_number', '201/SK-SDM/2026')->firstOrFail();
+
+        // Biro Perpustakaan mencari "201" -> ketemu SK publik; mencari "202" / "203" -> kosong (confidential & pending tidak bocor)
+        $this->actingAs($biroB)
+            ->getJson(route('decrees.replaceable-search', ['q' => 'Rekrutmen']))
+            ->assertOk()
+            ->assertJsonCount(1, 'items')
+            ->assertJsonPath('items.0.id', $publicSdm->id)
+            ->assertJsonPath('items.0.decree_number', '201/SK-SDM/2026');
+
+        $this->actingAs($biroB)
+            ->getJson(route('decrees.replaceable-search', ['q' => '202/SK-SDM-CONF']))
+            ->assertOk()
+            ->assertJsonCount(0, 'items');
+
+        $this->actingAs($biroB)
+            ->getJson(route('decrees.replaceable-search', ['q' => '203/SK-SDM-PEND']))
+            ->assertOk()
+            ->assertJsonCount(0, 'items');
+
+        // Staf bisa mencari SK confidential dan parameter exclude mengecualikan SK yang sedang diedit
+        $this->actingAs($staff)
+            ->getJson(route('decrees.replaceable-search', ['q' => '202/SK-SDM-CONF']))
+            ->assertOk()
+            ->assertJsonCount(1, 'items');
+
+        $this->actingAs($staff)
+            ->getJson(route('decrees.replaceable-search', ['q' => '201/SK-SDM', 'exclude' => $publicSdm->id]))
+            ->assertOk()
+            ->assertJsonCount(0, 'items');
+
+        // Form create & edit merender combobox pencarian tanpa error
+        $this->actingAs($staff)->get(route('decrees.create'))
+            ->assertOk()
+            ->assertSee('id="replaces_decree_search"', false)
+            ->assertSee('name="replaces_decree_id"', false)
+            ->assertSee('decrees\/replaceable-search', false);
+
+        $this->actingAs($staff)->get(route('decrees.edit', $publicSdm))
+            ->assertOk()
+            ->assertSee('id="replaces_decree_search"', false)
+            ->assertSee('name="replaces_decree_id"', false);
+    }
+
+    public function test_biro_signed_upload_publishes_directly_for_own_bureau_and_edits_stay_approved(): void
+    {
+        Storage::fake('local');
+
+        $bureauA = Bureau::create(['name' => 'Biro Akademik', 'code' => 'BAAK']);
+        $bureauB = Bureau::create(['name' => 'Biro Keuangan', 'code' => 'KEU']);
+        $biroA = $this->userWithRole(Roles::BIRO, $bureauA);
+        $biroB = $this->userWithRole(Roles::BIRO, $bureauB);
+
+        // Biro A langsung mengunggah SK resmi bertanda tangan tanpa mengisi kategori opsional
+        // serta mencoba mengisi owner_bureau_id milik Biro B (harus dipaksa ke biro sendiri)
+        $this->actingAs($biroA)->post(route('decrees.store'), [
+            'submission_type' => DecreeStatus::SUBMISSION_SIGNED_UPLOAD,
+            'decree_number' => '777/SK-BAAK/XII/2026',
+            'title' => 'SK Resmi Langsung Terbit Biro',
+            'issued_date' => '2026-12-10',
+            'owner_bureau_id' => $bureauB->id,
+            'is_confidential' => '0',
+            'file' => $this->fakePdf('sk-ttd-baak.pdf'),
+            'attachments' => [
+                UploadedFile::fake()->create('lampiran-baak.pdf', 50, 'application/pdf'),
+            ],
+        ])->assertRedirect();
+
+        $decree = Decree::where('decree_number', '777/SK-BAAK/XII/2026')->firstOrFail();
+
+        $this->assertSame(DecreeStatus::SUBMISSION_SIGNED_UPLOAD, $decree->submission_type);
+        $this->assertSame(DecreeStatus::APPROVAL_APPROVED, $decree->approval_status);
+        $this->assertSame($bureauA->id, $decree->owner_bureau_id);
+        $this->assertSame(DecreeStatus::DEFAULT_CATEGORY, $decree->category);
+        $this->assertNull($decree->reviewed_by);
+        $this->assertCount(1, $decree->attachments);
+
+        // Biro lain langsung dapat mengakses SK tersebut di repositori
+        $this->actingAs($biroB)->get(route('decrees.show', $decree))
+            ->assertOk()
+            ->assertSee('777/SK-BAAK/XII/2026');
+
+        // Ketika Biro A mengedit SK bertanda tangan miliknya (termasuk ganti PDF), status tetap Terbit dan riwayat tercatat
+        $originalPath = $decree->file_path;
+        $this->actingAs($biroA)->put(route('decrees.update', $decree), [
+            'decree_number' => '777/SK-BAAK/XII/2026',
+            'title' => 'SK Resmi Langsung Terbit Biro (Revisi Metadata)',
+            'issued_date' => '2026-12-10',
+            'is_confidential' => '0',
+            'file' => $this->fakePdf('sk-ttd-baak-v2.pdf'),
+        ])->assertRedirect();
+
+        $decree->refresh();
+        $this->assertSame(DecreeStatus::APPROVAL_APPROVED, $decree->approval_status);
+        $this->assertSame('SK Resmi Langsung Terbit Biro (Revisi Metadata)', $decree->title);
+
+        $updateHistory = $decree->histories()->where('action', DecreeStatus::ACTION_UPDATED)->first();
+        $this->assertNotNull($updateHistory);
+        $this->assertSame($originalPath, $updateHistory->previous_file_path);
+
+        // Menghapus lampiran oleh Biro A pada signed_upload juga tetap mempertahankan status Terbit
+        $attachment = $decree->attachments()->firstOrFail();
+        $this->actingAs($biroA)
+            ->delete(route('decrees.attachments.destroy', [$decree, $attachment]))
+            ->assertRedirect();
+
+        $decree->refresh();
+        $this->assertSame(DecreeStatus::APPROVAL_APPROVED, $decree->approval_status);
+        $this->assertCount(0, $decree->attachments);
+    }
+
+    public function test_signed_upload_requires_decree_number(): void
+    {
+        Storage::fake('local');
+
+        $bureau = Bureau::create(['name' => 'Biro Akademik', 'code' => 'BAAK']);
+        $biro = $this->userWithRole(Roles::BIRO, $bureau);
+
+        $this->actingAs($biro)->post(route('decrees.store'), [
+            'submission_type' => DecreeStatus::SUBMISSION_SIGNED_UPLOAD,
+            'decree_number' => '',
+            'title' => 'SK Tanpa Nomor Seharusnya Ditolak',
+            'issued_date' => '2026-12-10',
+            'is_confidential' => '0',
+            'file' => $this->fakePdf(),
+        ])->assertSessionHasErrors('decree_number');
+    }
+
+    public function test_new_proposal_allows_optional_number_and_approve_can_finalize_number_and_final_file(): void
+    {
+        Storage::fake('local');
+
+        $staff = $this->userWithRole(Roles::STAFF);
+        $bureau = Bureau::create(['name' => 'Biro Kemahasiswaan', 'code' => 'BKM']);
+        $biro = $this->userWithRole(Roles::BIRO, $bureau);
+
+        // Pengajuan SK baru pertama tanpa mengisi Nomor SK -> kode USULAN-2026-0001
+        $this->actingAs($biro)->post(route('decrees.store'), [
+            'submission_type' => DecreeStatus::SUBMISSION_NEW_PROPOSAL,
+            'decree_number' => '',
+            'title' => 'Usulan Kebijakan Beasiswa Prestasi',
+            'issued_date' => '2026-12-15',
+            'is_confidential' => '0',
+            'file' => $this->fakePdf('draf-usulan-1.pdf'),
+        ])->assertRedirect();
+
+        $proposal1 = Decree::where('title', 'Usulan Kebijakan Beasiswa Prestasi')->firstOrFail();
+        $this->assertSame(DecreeStatus::SUBMISSION_NEW_PROPOSAL, $proposal1->submission_type);
+        $this->assertSame(DecreeStatus::APPROVAL_PENDING, $proposal1->approval_status);
+        $this->assertTrue($proposal1->hasTemporaryProposalNumber());
+        $this->assertSame('USULAN-2026-0001', $proposal1->decree_number);
+        $this->assertSame(DecreeStatus::DEFAULT_CATEGORY, $proposal1->category);
+
+        // Pengajuan kedua tanpa Nomor SK mendapatkan nomor urut berikutnya
+        $this->actingAs($biro)->post(route('decrees.store'), [
+            'submission_type' => DecreeStatus::SUBMISSION_NEW_PROPOSAL,
+            'decree_number' => '',
+            'title' => 'Usulan Tata Tertib Wisuda',
+            'issued_date' => '2026-12-16',
+            'is_confidential' => '0',
+            'file' => $this->fakePdf('draf-usulan-2.pdf'),
+        ])->assertRedirect();
+
+        $proposal2 = Decree::where('title', 'Usulan Tata Tertib Wisuda')->firstOrFail();
+        $this->assertSame('USULAN-2026-0002', $proposal2->decree_number);
+
+        $draftPath = $proposal1->file_path;
+
+        // Staf menyetujui pengajuan SK baru sambil menetapkan nomor resmi dan mengunggah PDF final bertanda tangan
+        $this->actingAs($staff)->post(route('decrees.approve', $proposal1), [
+            'decree_number' => '888/SK-REK/XII/2026',
+            'final_file' => $this->fakePdf('sk-final-ttd.pdf'),
+            'review_note' => 'Disetujui dengan penetapan nomor resmi dan berkas bertanda tangan.',
+        ])->assertRedirect();
+
+        $proposal1->refresh();
+        $this->assertSame(DecreeStatus::APPROVAL_APPROVED, $proposal1->approval_status);
+        $this->assertSame('888/SK-REK/XII/2026', $proposal1->decree_number);
+        $this->assertFalse($proposal1->hasTemporaryProposalNumber());
+        $this->assertSame('sk-final-ttd.pdf', $proposal1->file_name);
+
+        $approveHistory = $proposal1->histories()->where('action', DecreeStatus::ACTION_APPROVED)->first();
+        $this->assertNotNull($approveHistory);
+        $this->assertSame($draftPath, $approveHistory->previous_file_path);
+        $this->assertSame('draf-usulan-1.pdf', $approveHistory->previous_file_name);
+        $this->assertSame('USULAN-2026-0001', $approveHistory->changes['decree_number']['old'] ?? null);
+        $this->assertSame('888/SK-REK/XII/2026', $approveHistory->changes['decree_number']['new'] ?? null);
+    }
+
+    public function test_create_form_supports_dual_mode_query_parameter(): void
+    {
+        $bureau = Bureau::create(['name' => 'Biro Umum', 'code' => 'UMUM']);
+        $biro = $this->userWithRole(Roles::BIRO, $bureau);
+
+        $this->actingAs($biro)
+            ->get(route('decrees.create', ['mode' => 'signed_upload']))
+            ->assertOk()
+            ->assertSee('Upload SK Bertanda Tangan')
+            ->assertSee('Ajukan SK Baru');
+
+        $this->actingAs($biro)
+            ->get(route('decrees.create', ['mode' => 'new_proposal']))
+            ->assertOk()
+            ->assertSee('new_proposal');
+    }
 }

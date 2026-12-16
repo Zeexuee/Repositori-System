@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Requests;
 
+use App\Support\DecreeStatus;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -15,23 +16,48 @@ class StoreDecreeRequest extends FormRequest
     }
 
     /**
+     * Tentukan jenis unggahan efektif: `signed_upload` (langsung terbit) atau `new_proposal` (butuh review).
+     */
+    public function resolvedSubmissionType(): string
+    {
+        $requested = (string) $this->input('submission_type', '');
+
+        if (in_array($requested, DecreeStatus::submissionTypes(), true)) {
+            return $requested;
+        }
+
+        return $this->user()?->isInternalUser()
+            ? DecreeStatus::SUBMISSION_SIGNED_UPLOAD
+            : DecreeStatus::SUBMISSION_NEW_PROPOSAL;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public function rules(): array
     {
+        $submissionType = $this->resolvedSubmissionType();
+        $isProposal = $submissionType === DecreeStatus::SUBMISSION_NEW_PROPOSAL;
+
+        $expiredRules = ['nullable', 'date'];
+        if ($this->filled('issued_date')) {
+            $expiredRules[] = 'after_or_equal:issued_date';
+        }
+
         return [
+            'submission_type' => ['nullable', 'string', Rule::in(DecreeStatus::submissionTypes())],
             'decree_number' => [
-                'required',
+                $isProposal ? 'nullable' : 'required',
                 'string',
                 'max:255',
                 Rule::unique('decrees', 'decree_number')->whereNull('deleted_at'),
             ],
             'title' => ['required', 'string', 'max:500'],
-            'category' => ['required', 'string', 'max:120'],
+            'category' => ['nullable', 'string', 'max:120'],
             'signer_official' => ['nullable', 'string', 'max:255'],
-            'issued_date' => ['required', 'date'],
+            'issued_date' => [$isProposal ? 'nullable' : 'required', 'date'],
             'effective_date' => ['nullable', 'date'],
-            'expired_date' => ['nullable', 'date', 'after_or_equal:issued_date'],
+            'expired_date' => $expiredRules,
             'summary' => ['nullable', 'string', 'max:5000'],
             'file' => ['required', 'file', 'mimes:pdf', 'max:20480'],
             'attachments' => ['nullable', 'array'],
@@ -50,10 +76,9 @@ class StoreDecreeRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'decree_number.required' => 'Nomor SK wajib diisi sesuai dokumen resmi.',
+            'decree_number.required' => 'Nomor SK wajib diisi untuk arsip SK bertanda tangan.',
             'decree_number.unique' => 'Nomor SK tersebut sudah terdaftar dalam Repositori SK.',
             'title.required' => 'Judul / Tentang SK wajib diisi.',
-            'category.required' => 'Kategori SK wajib dipilih atau diisi.',
             'issued_date.required' => 'Tanggal ditetapkan SK wajib diisi.',
             'expired_date.after_or_equal' => 'Tanggal berakhir tidak boleh lebih awal dari tanggal ditetapkan.',
             'file.required' => 'Berkas PDF utama SK wajib diunggah.',

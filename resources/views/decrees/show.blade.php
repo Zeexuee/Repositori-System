@@ -57,6 +57,9 @@
                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ $decree->isApproved() ? 'bg-slate-100 text-slate-800 border border-slate-300' : 'bg-amber-100 text-amber-900 border border-amber-300' }}">
                         {{ \App\Support\DecreeStatus::approvalLabel($decree->approval_status) }}
                     </span>
+                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white text-slate-700 border border-slate-300">
+                        {{ \App\Support\DecreeStatus::submissionShortLabel($decree->submission_type) }}
+                    </span>
                 </div>
 
                 <h1 class="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight leading-snug">
@@ -152,22 +155,61 @@
                         <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Panel Persetujuan Staf / Direksi</span>
                         <h2 class="text-base font-bold text-slate-900 mt-0.5">Tinjau Pengajuan SK Ini</h2>
                         <p class="text-xs text-slate-600 mt-0.5">
-                            Periksa metadata dan pratinjau PDF di bawah, lalu pilih <strong>Setujui & Terbitkan</strong> atau <strong>Minta Revisi</strong>.
+                            Periksa metadata dan pratinjau PDF di bawah, lalu pilih <strong>Setujui &amp; Terbitkan</strong> atau <strong>Minta Revisi</strong>.
                         </p>
                     </div>
 
+                    @if ($errors->any())
+                        <div class="p-3.5 rounded-xl bg-slate-100 border-l-4 border-l-slate-900 text-xs text-slate-900 space-y-1">
+                            <p class="font-bold">Periksa kembali input persetujuan:</p>
+                            <ul class="list-disc list-inside space-y-0.5 text-slate-700">
+                                @foreach ($errors->all() as $error)
+                                    <li>{{ $error }}</li>
+                                @endforeach
+                            </ul>
+                        </div>
+                    @endif
+
                     <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         <!-- Form Setujui -->
-                        <form action="{{ route('decrees.approve', $decree) }}" method="POST"
+                        <form action="{{ route('decrees.approve', $decree) }}" method="POST" enctype="multipart/form-data"
                             class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3 flex flex-col justify-between">
                             @csrf
-                            <div class="space-y-2">
-                                <label for="approve_note" class="block text-xs font-bold text-slate-800">
-                                    Catatan Persetujuan <span class="text-slate-400 font-normal">(Opsional)</span>
-                                </label>
-                                <textarea id="approve_note" name="review_note" rows="2"
-                                    placeholder="Contoh: Dokumen sudah sesuai dan siap diterbitkan ke seluruh biro."
-                                    class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900"></textarea>
+                            <div class="space-y-3">
+                                <div>
+                                    <label for="approve_decree_number" class="block text-xs font-bold text-slate-800 mb-1">
+                                        Nomor SK Resmi <span class="text-slate-400 font-normal">(Opsional / Finalisasi)</span>
+                                    </label>
+                                    <input type="text" id="approve_decree_number" name="decree_number"
+                                        value="{{ old('decree_number', $decree->decree_number) }}"
+                                        placeholder="Contoh: 045/SK-REK/XII/2026"
+                                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">
+                                    @if ($decree->hasTemporaryProposalNumber())
+                                        <p class="text-[11px] text-slate-600 mt-1">
+                                            Saat ini menggunakan kode usulan sementara (<span class="font-mono font-semibold">{{ $decree->decree_number }}</span>). Ganti dengan nomor SK resmi bila sudah diterbitkan.
+                                        </p>
+                                    @endif
+                                </div>
+
+                                <div>
+                                    <label for="approve_final_file" class="block text-xs font-bold text-slate-800 mb-1">
+                                        Unggah PDF Final Bertanda Tangan <span class="text-slate-400 font-normal">(Opsional)</span>
+                                    </label>
+                                    <input type="file" id="approve_final_file" name="final_file" accept="application/pdf,.pdf"
+                                        class="block w-full text-xs text-slate-700 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-slate-300 file:text-[11px] file:font-bold file:bg-white file:text-slate-800 hover:file:bg-slate-100 border border-slate-300 rounded-xl p-1 bg-white cursor-pointer">
+                                    <p class="text-[11px] text-slate-500 mt-1">
+                                        Jika diunggah, berkas final menggantikan draf dan versi draf sebelumnya otomatis tersimpan di Riwayat Perubahan.
+                                    </p>
+                                </div>
+
+                                <div>
+                                    <label for="approve_note" class="block text-xs font-bold text-slate-800 mb-1">
+                                        Catatan Persetujuan <span class="text-slate-400 font-normal">(Opsional)</span>
+                                    </label>
+                                    <textarea id="approve_note" name="review_note" rows="2"
+                                        placeholder="Contoh: Dokumen sudah sesuai dan siap diterbitkan ke seluruh biro."
+                                        class="w-full px-3 py-2 bg-white border border-slate-300 rounded-xl text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900">{{ old('review_note') }}</textarea>
+                                </div>
                             </div>
                             <button type="submit"
                                 class="w-full py-2.5 px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer">

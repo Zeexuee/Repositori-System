@@ -16,6 +16,8 @@
 html {
     zoom: 90%;
     zoom: 0.9;
+    background-color: #f1f5f9;
+    scrollbar-gutter: stable;
 }
 
 @supports not (zoom: 0.9) {
@@ -96,6 +98,23 @@ input[type="search"]::-webkit-search-results-decoration {
         transform: translateY(-4px) scale(1.05);
     }
 
+    @media (min-width: 1024px) {
+        .vt-dock-left .glass-dock {
+            background: rgba(255, 255, 255, 0.88);
+            backdrop-filter: blur(20px) saturate(160%);
+            -webkit-backdrop-filter: blur(20px) saturate(160%);
+            border-color: rgba(226, 232, 240, 0.9);
+        }
+
+        .vt-dock-left .dock-item:hover {
+            transform: translateX(8px) scale(1.18);
+        }
+
+        .vt-dock-left .dock-item:active {
+            transform: translateX(4px) scale(1.05);
+        }
+    }
+
     .glass-tooltip {
         background: rgba(15, 23, 42, 0.9);
         backdrop-filter: blur(12px);
@@ -126,5 +145,156 @@ input[type="search"]::-webkit-search-results-decoration {
         animation: stackOnTop 460ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
         transform-origin: top center;
         will-change: transform, opacity, box-shadow;
+    }
+}
+
+/* Smooth Cross-Document Page Transitions */
+@media (prefers-reduced-motion: no-preference) {
+    @view-transition {
+        navigation: auto;
+    }
+
+    .vt-header {
+        view-transition-name: app-header;
+    }
+
+    .vt-dock {
+        view-transition-name: app-dock;
+    }
+
+    @media (min-width: 1024px) {
+        .vt-dock.vt-dock-left {
+            view-transition-name: app-dock-left;
+        }
+    }
+
+    ::view-transition-group(app-header) {
+        z-index: 50;
+        animation-duration: 180ms;
+    }
+
+    ::view-transition-group(app-dock),
+    ::view-transition-group(app-dock-left) {
+        z-index: 60;
+        animation-duration: 240ms;
+    }
+
+    /* Saat dock berpindah antara bottom-center <-> left-side pada desktop */
+    ::view-transition-old(app-dock):only-child {
+        animation: vtDockBottomOut 180ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
+    ::view-transition-new(app-dock):only-child {
+        animation: vtDockBottomIn 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    ::view-transition-old(app-dock-left):only-child {
+        animation: vtDockLeftOut 180ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
+    ::view-transition-new(app-dock-left):only-child {
+        animation: vtDockLeftIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes vtDockBottomOut {
+        from {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+        to {
+            opacity: 0;
+            transform: translateY(20px) scale(0.92);
+        }
+    }
+
+    @keyframes vtDockBottomIn {
+        from {
+            opacity: 0;
+            transform: translateY(20px) scale(0.92);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0) scale(1);
+        }
+    }
+
+    @keyframes vtDockLeftOut {
+        from {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+        }
+        to {
+            opacity: 0;
+            transform: translateX(-24px) scale(0.94);
+        }
+    }
+
+    @keyframes vtDockLeftIn {
+        from {
+            opacity: 0;
+            transform: translateX(-28px) scale(0.94);
+        }
+        to {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+        }
+    }
+
+    ::view-transition-old(root) {
+        animation: vtPageOut 160ms cubic-bezier(0.4, 0, 1, 1) both;
+    }
+
+    ::view-transition-new(root) {
+        animation: vtPageIn 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    @keyframes vtPageOut {
+        from {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        to {
+            opacity: 0;
+            transform: translateY(-6px);
+        }
+    }
+
+    @keyframes vtPageIn {
+        from {
+            opacity: 0;
+            transform: translateY(10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    /* Progressive Fallback for Browsers without Cross-Document View Transitions */
+    @keyframes pageFallbackIn {
+        from {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+
+    .page-enter-fallback {
+        animation: pageFallbackIn 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+
+    .page-leave-fallback {
+        opacity: 0 !important;
+        transform: translateY(-4px) !important;
+        transition: opacity 140ms cubic-bezier(0.4, 0, 1, 1), transform 140ms cubic-bezier(0.4, 0, 1, 1);
+    }
+
+    @media (min-width: 1024px) {
+        .dock-enter-left-fallback {
+            animation: vtDockLeftIn 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
     }
 }
