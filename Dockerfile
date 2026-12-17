@@ -1,6 +1,27 @@
 # syntax=docker/dockerfile:1
 
-FROM composer:2 AS vendor
+FROM php:8.3-fpm-bookworm AS php-base
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        curl \
+        mariadb-client \
+        netcat-openbsd \
+        unzip \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
+RUN install-php-extensions \
+        pdo_mysql \
+        gd \
+        zip \
+        mbstring \
+        exif \
+        pcntl \
+        bcmath \
+        intl \
+        opcache
+
+FROM php-base AS vendor
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 WORKDIR /app
 COPY composer.json composer.lock ./
 RUN composer install \
@@ -19,25 +40,7 @@ COPY resources ./resources
 COPY --from=vendor /app/vendor/laravel/framework/src/Illuminate/Pagination ./vendor/laravel/framework/src/Illuminate/Pagination
 RUN mkdir -p storage/framework/views && npm run build
 
-FROM php:8.3-fpm-bookworm AS app
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl \
-        mariadb-client \
-        netcat-openbsd \
-    && rm -rf /var/lib/apt/lists/*
-
-COPY --from=mlocati/php-extension-installer:2 /usr/bin/install-php-extensions /usr/local/bin/
-RUN install-php-extensions \
-        pdo_mysql \
-        gd \
-        zip \
-        mbstring \
-        exif \
-        pcntl \
-        bcmath \
-        intl \
-        opcache
-
+FROM php-base AS app
 WORKDIR /var/www/html
 
 COPY --from=vendor /app/vendor ./vendor
