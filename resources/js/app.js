@@ -41,13 +41,6 @@ Alpine.start();
             main.classList.remove('page-leave-fallback');
             main.classList.add('page-enter-fallback');
         }
-
-        const sideDock = document.querySelector('.vt-dock-left');
-        if (sideDock && window.matchMedia?.('(min-width: 1024px)').matches) {
-            sideDock.classList.remove('dock-enter-left-fallback');
-            void sideDock.offsetWidth;
-            sideDock.classList.add('dock-enter-left-fallback');
-        }
     };
 
     if (document.readyState === 'loading') {

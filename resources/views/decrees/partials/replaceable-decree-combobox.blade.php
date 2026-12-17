@@ -94,8 +94,8 @@
                 <span class="text-[11px] font-semibold text-slate-500"
                     x-text="[selected?.year, selected?.bureau].filter(Boolean).join(' • ')"></span>
                 <span x-show="selected"
-                    :class="selected?.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-200 text-slate-700 border-slate-300'"
-                    class="px-2 py-0.5 rounded-full border text-[10px] font-bold"
+                    :class="selected?.is_active ? 'text-emerald-700' : 'text-slate-600'"
+                    class="text-[10px] font-bold"
                     x-text="selected?.validity_label"></span>
             </div>
             <p class="text-xs font-semibold text-slate-800 leading-snug" x-text="selected?.title"></p>
@@ -112,7 +112,7 @@
             @focus="openDropdown()"
             @input.debounce.250ms="fetchResults()"
             autocomplete="off"
-            :placeholder="selected ? 'Ketik untuk mengganti pilihan SK lama...' : 'Cari nomor SK, judul, kategori, atau biro...'"
+            :placeholder="selected ? 'Ketik untuk mengganti pilihan SK lama...' : 'Cari nomor SK, judul, atau biro...'"
             class="w-full pl-9 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900 transition-all">
 
         <svg class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -163,8 +163,8 @@
                             <span class="text-[11px] text-slate-500"
                                 x-text="[item.year, item.bureau].filter(Boolean).join(' • ')"></span>
                         </div>
-                        <span :class="item.is_active ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'"
-                            class="px-2 py-0.5 rounded-full border text-[10px] font-bold shrink-0"
+                        <span :class="item.is_active ? 'text-emerald-700' : 'text-slate-500'"
+                            class="text-[10px] font-bold shrink-0"
                             x-text="item.validity_label"></span>
                     </div>
                     <p class="text-xs font-medium text-slate-700 line-clamp-2" x-text="item.title"></p>

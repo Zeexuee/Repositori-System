@@ -41,11 +41,13 @@
 
             <div class="flex flex-wrap items-center gap-2.5 shrink-0">
                 @can('create', App\Models\Decree::class)
-                    <a href="{{ route('decrees.create', ['mode' => 'signed_upload']) }}"
+                    <a href="{{ route('decrees.create') }}"
                         class="inline-flex items-center px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs">
-                        + Upload SK Bertanda Tangan
+                        + Upload SK
                     </a>
-                    <a href="{{ route('decrees.create', ['mode' => 'new_proposal']) }}"
+                @endcan
+                @can('propose', App\Models\Decree::class)
+                    <a href="{{ route('decrees.propose') }}"
                         class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs transition-all">
                         + Ajukan SK Baru
                     </a>
@@ -82,7 +84,7 @@
             <div class="flex flex-col sm:flex-row gap-3">
                 <div class="flex-1">
                     <input type="text" id="catalog-search-input" name="search" value="{{ $search }}"
-                        placeholder="Cari nomor SK, judul SK, kategori, atau pejabat penandatangan..."
+                        placeholder="Cari nomor SK, judul SK, atau kata kunci..."
                         class="w-full px-4 py-3 bg-white border-2 border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900 transition-all">
                 </div>
                 <div class="flex items-center gap-2">
@@ -90,7 +92,7 @@
                         class="w-full sm:w-auto px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer">
                         Cari SK
                     </button>
-                    @if ($search !== '' || $category !== '' || $confidentiality !== 'all' || $validity !== 'active')
+                    @if ($search !== '' || $confidentiality !== 'all' || $validity !== 'active')
                         <a href="{{ route('decrees.catalog', array_filter(['bureauKey' => $bureauKey, 'year' => $selectedYear !== '' ? $selectedYear : null])) }}"
                             class="px-4 py-3 bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 text-xs font-semibold rounded-xl transition-all whitespace-nowrap">
                             Reset
@@ -99,18 +101,7 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                    <label for="catalog_filter_category" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Kategori SK</label>
-                    <select id="catalog_filter_category" name="category" onchange="this.form.submit()"
-                        class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                        <option value="">Semua Kategori</option>
-                        @foreach ($categories as $cat)
-                            <option value="{{ $cat }}" {{ $category === $cat ? 'selected' : '' }}>{{ $cat }}</option>
-                        @endforeach
-                    </select>
-                </div>
-
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                     <label for="catalog_filter_validity" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status Berlaku</label>
                     <select id="catalog_filter_validity" name="validity" onchange="this.form.submit()"

@@ -6,7 +6,7 @@ namespace App\Support;
 
 /**
  * Single source of truth for SK (Decree) approval statuses, validity statuses,
- * history action labels, and default categories.
+ * and history action labels.
  */
 final class DecreeStatus
 {
@@ -41,23 +41,6 @@ final class DecreeStatus
     public const ACTION_SUPERSEDED = 'superseded';
 
     public const ACTION_REVOKED = 'revoked';
-
-    /**
-     * @return array<int, string>
-     */
-    public static function defaultCategories(): array
-    {
-        return [
-            'SK Rektor',
-            'SK Yayasan / Direksi',
-            'SK Akademik',
-            'SK Kepegawaian / SDM',
-            'SK Keuangan',
-            'SK Kemahasiswaan',
-            'SK Kepanitiaan',
-            'SK Lainnya',
-        ];
-    }
 
     /**
      * @return array<int, string>
@@ -167,8 +150,6 @@ final class DecreeStatus
         return [
             'decree_number' => 'Nomor SK',
             'title' => 'Tentang / Judul SK',
-            'category' => 'Kategori SK',
-            'signer_official' => 'Pejabat Penandatangan',
             'issued_date' => 'Tanggal Ditetapkan',
             'effective_date' => 'Tanggal Mulai Berlaku',
             'expired_date' => 'Tanggal Berakhir',

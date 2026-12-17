@@ -53,8 +53,6 @@ class StoreDecreeRequest extends FormRequest
                 Rule::unique('decrees', 'decree_number')->whereNull('deleted_at'),
             ],
             'title' => ['required', 'string', 'max:500'],
-            'category' => ['nullable', 'string', 'max:120'],
-            'signer_official' => ['nullable', 'string', 'max:255'],
             'issued_date' => [$isProposal ? 'nullable' : 'required', 'date'],
             'effective_date' => ['nullable', 'date'],
             'expired_date' => $expiredRules,

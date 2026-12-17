@@ -58,8 +58,6 @@ class PublicDecreeResource extends JsonResource
             'id' => (string) $decree->id,
             'decree_number' => $decree->decree_number,
             'title' => $decree->title,
-            'category' => $decree->category,
-            'signer_official' => $decree->signer_official,
             'issued_date' => $decree->issued_date?->format('Y-m-d'),
             'effective_date' => $decree->effective_date?->format('Y-m-d'),
             'expired_date' => $decree->expired_date?->format('Y-m-d'),

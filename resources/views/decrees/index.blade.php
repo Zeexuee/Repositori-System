@@ -41,11 +41,13 @@
                 </a>
 
                 @can('create', App\Models\Decree::class)
-                    <a href="{{ route('decrees.create', ['mode' => 'signed_upload']) }}"
+                    <a href="{{ route('decrees.create') }}"
                         class="inline-flex items-center px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs">
-                        + Upload SK Bertanda Tangan
+                        + Upload SK
                     </a>
-                    <a href="{{ route('decrees.create', ['mode' => 'new_proposal']) }}"
+                @endcan
+                @can('propose', App\Models\Decree::class)
+                    <a href="{{ route('decrees.propose') }}"
                         class="inline-flex items-center px-4 py-2 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold rounded-xl border border-slate-300 shadow-2xs transition-all">
                         + Ajukan SK Baru
                     </a>
@@ -224,14 +226,14 @@
                 @endif
             </div>
         @else
-            <!-- Search & Filter Bar untuk Tab Antrean Review / Revisi / Pengajuan Biro -->
-            <form method="GET" action="{{ route('decrees.index') }}" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs space-y-4">
+            <!-- Bar Pencarian untuk Tab Antrean Review / Revisi / Pengajuan Biro -->
+            <form method="GET" action="{{ route('decrees.index') }}" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-2xs">
                 <input type="hidden" name="tab" value="{{ $tab }}">
 
                 <div class="flex flex-col sm:flex-row gap-3">
                     <div class="flex-1">
                         <input type="text" id="decree-search-input" name="search" value="{{ $search }}"
-                            placeholder="Cari nomor SK, tentang / judul SK, kategori, pejabat penandatangan, atau kata kunci..."
+                            placeholder="Cari nomor SK, tentang / judul SK, atau kata kunci..."
                             class="w-full px-4 py-3 bg-white border-2 border-slate-300 rounded-xl text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900 transition-all">
                     </div>
                     <div class="flex items-center gap-2">
@@ -239,7 +241,7 @@
                             class="w-full sm:w-auto px-5 py-3 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl transition-all shadow-xs cursor-pointer">
                             Cari SK
                         </button>
-                        @if ($search !== '' || ($tab !== 'my_submissions' && ($year !== '' || $category !== '' || $bureauId !== '' || $confidentiality !== 'all' || $validity !== 'all')))
+                        @if ($search !== '')
                             <a href="{{ route('decrees.index', ['tab' => $tab]) }}"
                                 class="px-4 py-3 bg-white hover:bg-slate-50 text-slate-600 border border-slate-300 text-xs font-semibold rounded-xl transition-all whitespace-nowrap">
                                 Reset
@@ -247,65 +249,6 @@
                         @endif
                     </div>
                 </div>
-
-                @if ($tab !== 'my_submissions')
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                        <div>
-                            <label for="filter_year" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Tahun</label>
-                            <select id="filter_year" name="year" onchange="this.form.submit()"
-                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                <option value="">Semua Tahun</option>
-                                @foreach ($years as $yr)
-                                    <option value="{{ $yr }}" {{ $year === (string) $yr ? 'selected' : '' }}>{{ $yr }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="filter_category" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Kategori SK</label>
-                            <select id="filter_category" name="category" onchange="this.form.submit()"
-                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                <option value="">Semua Kategori</option>
-                                @foreach ($categories as $cat)
-                                    <option value="{{ $cat }}" {{ $category === $cat ? 'selected' : '' }}>{{ $cat }}</option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="filter_bureau" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Biro / Unit</label>
-                            <select id="filter_bureau" name="bureau_id" onchange="this.form.submit()"
-                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                <option value="">Semua Biro</option>
-                                @foreach ($bureaus as $bureau)
-                                    <option value="{{ $bureau->id }}" {{ $bureauId === $bureau->id ? 'selected' : '' }}>
-                                        {{ $bureau->display_name }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="filter_validity" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Status Berlaku</label>
-                            <select id="filter_validity" name="validity" onchange="this.form.submit()"
-                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                <option value="all" {{ $validity === 'all' ? 'selected' : '' }}>Semua Status Berlaku</option>
-                                <option value="active" {{ $validity === 'active' ? 'selected' : '' }}>Hanya Masih Berlaku</option>
-                                <option value="inactive" {{ $validity === 'inactive' ? 'selected' : '' }}>Tidak Berlaku / Dicabut</option>
-                            </select>
-                        </div>
-
-                        <div>
-                            <label for="filter_confidentiality" class="block text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1">Sifat Dokumen</label>
-                            <select id="filter_confidentiality" name="confidentiality" onchange="this.form.submit()"
-                                class="w-full px-3 py-2 bg-slate-50/70 border border-slate-200 rounded-xl text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900">
-                                <option value="all" {{ $confidentiality === 'all' ? 'selected' : '' }}>Semua Sifat</option>
-                                <option value="public" {{ $confidentiality === 'public' ? 'selected' : '' }}>Terbuka (Semua Biro)</option>
-                                <option value="confidential" {{ $confidentiality === 'confidential' ? 'selected' : '' }}>Confidential (Rahasia)</option>
-                            </select>
-                        </div>
-                    </div>
-                @endif
             </form>
 
             @include('decrees.partials.decree-list', [
@@ -316,14 +259,14 @@
                     : ($tab === 'revision'
                         ? 'Daftar pengajuan SK yang memerlukan perbaikan'
                         : ($search !== ''
-                            ? 'Hasil pencarian seluruh SK & pengajuan dari biro Anda'
+                            ? 'Hasil pencarian seluruh pengajuan SK baru dari biro Anda'
                             : 'Daftar pengajuan SK baru biro Anda yang menunggu review atau revisi')),
                 'emptyMessage' => $tab === 'pending'
                     ? 'Saat ini belum ada pengajuan SK baru dari Biro yang menunggu persetujuan.'
                     : ($tab === 'revision'
                         ? 'Tidak ada pengajuan SK yang sedang dalam status revisi.'
                         : ($search !== ''
-                            ? 'Tidak ada SK atau pengajuan yang cocok dengan pencarian Anda.'
+                            ? 'Tidak ada pengajuan SK baru yang cocok dengan pencarian Anda.'
                             : 'Belum ada pengajuan SK baru yang menunggu review atau perlu revisi.')),
             ])
         @endif

@@ -161,17 +161,8 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-@php
-    $isSideDock = request()->routeIs('decrees.create');
-    $dockTooltipPosClass = $isSideDock
-        ? 'hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 lg:top-1/2 lg:-translate-y-1/2 lg:left-full lg:ml-3 lg:translate-x-0 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap'
-        : 'hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap';
-    $dockActiveDotClass = $isSideDock
-        ? 'absolute -bottom-1.5 left-1/2 -translate-x-1/2 lg:bottom-auto lg:top-1/2 lg:-translate-y-1/2 lg:-left-1.5 lg:translate-x-0 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs'
-        : 'absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs';
-@endphp
-<body class="h-full font-sans text-slate-900 antialiased ambient-bg selection:bg-slate-900 selection:text-white">
-    <div class="min-h-screen flex flex-col {{ $isSideDock ? 'pb-28 sm:pb-32 lg:pb-12' : 'pb-28 sm:pb-32' }}">
+<body class="min-h-full font-sans text-slate-900 antialiased ambient-bg selection:bg-slate-900 selection:text-white">
+    <div class="min-h-screen flex flex-col pb-28 sm:pb-32">
         @auth
             @if (auth()->user()?->hasRole(\App\Support\Roles::MASTER) && \App\Support\MaintenanceManager::isEnabled())
                 <!-- Master Maintenance Warning Banner -->
@@ -324,7 +315,7 @@
         @endunless
 
         <!-- Main Content Container (Responsive Mobile Bounds) -->
-        <main id="app-page-main" class="flex-1 px-2 sm:px-4 {{ $isSideDock ? 'lg:pl-28 lg:pr-6' : 'lg:px-6' }} py-3 sm:py-6 {{ View::hasSection('container_width') ? View::yieldContent('container_width') : 'max-w-[98vw] w-full' }} mx-auto">
+        <main id="app-page-main" class="flex-1 px-2 sm:px-4 lg:px-6 py-3 sm:py-6 {{ View::hasSection('container_width') ? View::yieldContent('container_width') : 'max-w-[98vw] w-full' }} mx-auto">
             @if (session('success') && !View::hasSection('custom_edit_alert'))
                 <div class="mb-4 sm:mb-6 p-3.5 sm:p-4 glass-card border-l-4 border-l-slate-900 text-slate-900 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-between shadow-xs">
                     <span>{{ session('success') }}</span>
@@ -350,11 +341,11 @@
             $dockUser = auth()->user();
             $dockIsInternal = $dockUser?->isInternalUser() ?? false;
             $dockPendingDecrees = $dockIsInternal ? \App\Models\Decree::pendingReview()->count() : 0;
-            $isDecreeListActive = request()->routeIs('decrees.*') && ($dockIsInternal || ! request()->routeIs('decrees.create'));
+            $isDecreeListActive = request()->routeIs('decrees.*') && ($dockIsInternal || ! request()->routeIs('decrees.create', 'decrees.propose'));
         @endphp
-        <nav class="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[96vw] sm:max-w-none vt-dock {{ $isSideDock ? 'lg:bottom-auto lg:top-1/2 lg:left-5 lg:translate-x-0 lg:-translate-y-1/2 vt-dock-left' : '' }}">
+        <nav class="fixed bottom-3 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 max-w-[96vw] sm:max-w-none vt-dock">
             <div
-                class="glass-dock rounded-full px-3 py-2 sm:px-4 sm:py-2.5 {{ $isSideDock ? 'lg:px-2.5 lg:py-4 lg:flex-col lg:space-x-0 lg:space-y-2.5' : '' }} flex items-center space-x-2 sm:space-x-4 shadow-xl">
+                class="glass-dock rounded-full px-3 py-2 sm:px-4 sm:py-2.5 flex items-center space-x-2 sm:space-x-4 shadow-xl">
 
                 @if ($dockIsInternal)
                     <!-- 1. Surat Masuk Dock Item -->
@@ -370,11 +361,11 @@
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('incoming-mails.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Surat Masuk
                         </div>
                     </div>
@@ -392,11 +383,11 @@
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('outgoing-mails.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Surat Keluar
                         </div>
                     </div>
@@ -414,11 +405,11 @@
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('repository.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Arsip Surat
                         </div>
                     </div>
@@ -443,10 +434,10 @@
                     @endif
                     @if ($isDecreeListActive)
                         <span
-                            class="{{ $dockActiveDotClass }}"></span>
+                            class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                     @endif
                     <div
-                        class="{{ $dockTooltipPosClass }}">
+                        class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                         Repositori SK{{ $dockPendingDecrees > 0 ? " ({$dockPendingDecrees} Review)" : '' }}
                     </div>
                 </div>
@@ -464,31 +455,51 @@
                         </a>
                         @if (request()->routeIs('bureaus.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Master Biro
                         </div>
                     </div>
                 @else
-                    <!-- Pintasan Unggah SK bagi Akun Biro -->
+                    <!-- Pintasan Upload SK Bertanda Tangan bagi Akun Biro -->
                     <div class="relative group dock-item flex-shrink-0">
                         <a href="{{ route('decrees.create') }}"
                             class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('decrees.create') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                    d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12">
+                                </path>
+                            </svg>
+                        </a>
+                        @if (request()->routeIs('decrees.create'))
+                            <span
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
+                        @endif
+                        <div
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Upload SK
+                        </div>
+                    </div>
+
+                    <!-- Pintasan Ajukan SK Baru bagi Akun Biro -->
+                    <div class="relative group dock-item flex-shrink-0">
+                        <a href="{{ route('decrees.propose') }}"
+                            class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center transition-all duration-200 {{ request()->routeIs('decrees.propose') ? 'bg-slate-900/80 hover:bg-slate-900/90 text-white shadow-md border border-slate-700/50 backdrop-blur-md' : 'bg-white/30 hover:bg-white/60 text-slate-700 hover:text-slate-900 border border-white/50 backdrop-blur-md shadow-xs' }}">
                             <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                     d="M12 4v16m8-8H4">
                                 </path>
                             </svg>
                         </a>
-                        @if (request()->routeIs('decrees.create'))
+                        @if (request()->routeIs('decrees.propose'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <div
-                            class="{{ $dockTooltipPosClass }}">
-                            Upload / Ajukan SK
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
+                            Ajukan SK Baru
                         </div>
                     </div>
                 @endif
@@ -507,11 +518,11 @@
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('audit-logs.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Event Log
                         </div>
                     </div>
@@ -529,11 +540,11 @@
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('users.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Manajemen User
                         </div>
                     </div>
@@ -551,11 +562,11 @@
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('broadcast-emails.*'))
                             <span
-                                class="{{ $dockActiveDotClass }}"></span>
+                                class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Broadcast Email
                         </div>
                     </div>
@@ -572,13 +583,13 @@
                         </a>
                         <!-- Active Indicator Dot -->
                         @if (request()->routeIs('maintenance.*'))
-                            <span class="{{ $dockActiveDotClass }}"></span>
+                            <span class="absolute -bottom-1.5 left-1/2 -translate-x-1/2 w-1.5 h-1.5 bg-slate-900 rounded-full shadow-xs"></span>
                         @elseif (\App\Support\MaintenanceManager::isEnabled())
                             <span class="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 border-2 border-white rounded-full"></span>
                         @endif
                         <!-- Tooltip -->
                         <div
-                            class="{{ $dockTooltipPosClass }}">
+                            class="hidden sm:block absolute -top-12 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 pointer-events-none transition-all duration-200 glass-tooltip text-white text-xs font-semibold px-3 py-1.5 rounded-lg whitespace-nowrap">
                             Mode Pemeliharaan
                         </div>
                     </div>

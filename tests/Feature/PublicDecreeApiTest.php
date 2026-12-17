@@ -206,7 +206,7 @@ class PublicDecreeApiTest extends TestCase
             ->assertOk();
 
         $this->assertSame([2026], $filtersResponse->json('data.years'));
-        $this->assertSame(['SK Akademik'], $filtersResponse->json('data.categories'));
+        $this->assertArrayNotHasKey('categories', $filtersResponse->json('data'));
         $this->assertCount(1, $filtersResponse->json('data.bureaus'));
         $this->assertSame('BAAK', $filtersResponse->json('data.bureaus.0.code'));
     }
@@ -263,6 +263,8 @@ class PublicDecreeApiTest extends TestCase
         $this->assertNull($payload['replaced_decree'], 'Relasi ke SK Confidential tidak boleh bocor di API publik.');
 
         $forbiddenKeys = [
+            'category',
+            'signer_official',
             'file_path',
             'review_note',
             'created_by',

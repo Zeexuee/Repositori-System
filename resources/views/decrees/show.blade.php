@@ -42,9 +42,6 @@
                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider {{ $isActive ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-700' }}">
                         {{ $decree->effective_validity_label }}
                     </span>
-                    <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-300 text-slate-700">
-                        {{ $decree->category }}
-                    </span>
                     @if ($decree->is_confidential)
                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-white uppercase tracking-wider">
                             Confidential
@@ -77,9 +74,12 @@
                     Buka Tab Baru
                 </a>
                 @can('update', $decree)
+                    @php
+                        $needsMetadataCompletion = $decree->isApproved() && $decree->isNewProposal() && $decree->hasTemporaryProposalNumber();
+                    @endphp
                     <a href="{{ route('decrees.edit', $decree) }}"
-                        class="px-4 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-xs font-bold rounded-xl shadow-2xs transition-all">
-                        Edit SK
+                        class="px-4 py-2 {{ $needsMetadataCompletion ? 'bg-slate-900 hover:bg-slate-800 text-white shadow-xs' : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 shadow-2xs' }} text-xs font-bold rounded-xl transition-all">
+                        {{ $needsMetadataCompletion ? 'Lengkapi Metadata SK' : 'Edit SK' }}
                     </a>
                 @endcan
                 @can('delete', $decree)
@@ -145,6 +145,21 @@
                     </a>
                 @endcan
             </div>
+        @elseif ($decree->isApproved() && $decree->isNewProposal() && $decree->hasTemporaryProposalNumber())
+            @can('update', $decree)
+                <div class="p-4 sm:p-5 rounded-2xl bg-slate-100 border-2 border-slate-900 text-xs text-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="space-y-1">
+                        <p class="font-bold text-slate-900 uppercase tracking-wider text-[11px]">Pengajuan Telah Di-ACC — Silakan Lengkapi Metadata SK</p>
+                        <p class="text-slate-700 leading-relaxed">
+                            Pengajuan SK baru ini sudah disetujui. Lengkapi Nomor SK resmi, tanggal berlaku, unggah PDF bertanda tangan final (jika sudah tersedia), serta sifat dokumen. Perubahan langsung tersimpan tanpa mengulang review.
+                        </p>
+                    </div>
+                    <a href="{{ route('decrees.edit', $decree) }}"
+                        class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl whitespace-nowrap text-center transition-all shrink-0 shadow-xs">
+                        Lengkapi Metadata SK →
+                    </a>
+                </div>
+            @endcan
         @endif
 
         <!-- Panel Review Khusus Staf & Direksi -->
@@ -361,14 +376,6 @@
                         <div>
                             <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Nomor SK</dt>
                             <dd class="font-mono font-bold text-slate-900 mt-0.5">{{ $decree->decree_number }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Kategori</dt>
-                            <dd class="font-semibold text-slate-800 mt-0.5">{{ $decree->category }}</dd>
-                        </div>
-                        <div>
-                            <dt class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Pejabat Penandatangan</dt>
-                            <dd class="font-semibold text-slate-800 mt-0.5">{{ $decree->signer_official ?: '-' }}</dd>
                         </div>
                         <div class="grid grid-cols-2 gap-3">
                             <div>

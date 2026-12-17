@@ -41,7 +41,7 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 
-<body class="h-full font-sans text-slate-900 antialiased ambient-bg flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8">
+<body class="min-h-full font-sans text-slate-900 antialiased ambient-bg flex items-center justify-center py-10 px-4 sm:px-6 lg:px-8">
     
     <!-- Card Utama Login Clean & Profesional -->
     <div class="max-w-md w-full glass-card p-6 sm:p-8 rounded-3xl shadow-xl border border-white/80 space-y-6">

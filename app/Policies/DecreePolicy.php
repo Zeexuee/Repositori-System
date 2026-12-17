@@ -63,6 +63,11 @@ class DecreePolicy
         return $user->hasAnyRole(Roles::all());
     }
 
+    public function propose(User $user): bool
+    {
+        return $user->hasRole(Roles::BIRO);
+    }
+
     public function update(User $user, Decree $decree): bool
     {
         if ($user->hasAnyRole(Roles::internal())) {

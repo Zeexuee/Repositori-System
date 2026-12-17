@@ -13,7 +13,9 @@
         <!-- Header & Navigasi Kembali -->
         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-200/80">
             <div>
-                <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">Edit Dokumen SK</h1>
+                <h1 class="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight">
+                    {{ ($decree->isApproved() && $decree->isNewProposal() && $decree->hasTemporaryProposalNumber()) ? 'Lengkapi Metadata SK' : 'Edit Dokumen SK' }}
+                </h1>
                 <p class="text-xs text-slate-500 font-mono mt-1">{{ $decree->decree_number }} — {{ $decree->title }}</p>
             </div>
             <div class="flex items-center gap-2">
@@ -25,10 +27,15 @@
         </div>
 
         <!-- Peringatan Riwayat Perubahan & Re-Approval -->
-        @if (! $isInternal && $decree->isNewProposal())
+        @if (! $isInternal && $decree->isNewProposal() && ! $decree->isApproved())
             <div class="p-4 rounded-2xl bg-slate-100 border-l-4 border-l-slate-900 text-xs text-slate-800 leading-relaxed">
                 <strong class="text-slate-900">Perhatian Sebelum Mengedit:</strong>
                 Setiap perubahan pada pengajuan SK baru ini akan <strong>tercatat lengkap di Riwayat Perubahan</strong>, dan status pengajuan akan otomatis kembali menjadi <strong>Menunggu Review</strong> agar ditinjau ulang oleh Staf / Direksi.
+            </div>
+        @elseif ($decree->isNewProposal() && $decree->isApproved())
+            <div class="p-4 rounded-2xl bg-slate-100 border border-slate-300 text-xs text-slate-800 leading-relaxed">
+                <strong class="text-slate-900">Pengajuan SK Ini Sudah Di-ACC:</strong>
+                Silakan lengkapi Nomor SK resmi, unggah berkas PDF bertanda tangan final (jika sudah tersedia), tanggal berlaku, dan sifat dokumen. Perubahan langsung tersimpan pada status <strong>Terbit</strong> tanpa mengulang proses review, serta tercatat di <strong>Riwayat Perubahan SK</strong>.
             </div>
         @elseif (! $isInternal)
             <div class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed">
@@ -90,41 +97,11 @@
                             value="{{ old('decree_number', $decree->decree_number) }}"
                             {{ ($decree->isNewProposal() && ! $decree->isApproved()) ? '' : 'required' }}
                             class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-mono text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
-                    </div>
-
-                    <div>
-                        <label for="category" class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Kategori SK <span class="text-slate-400 font-normal">(Opsional)</span>
-                        </label>
-                        <input type="text" id="category" name="category" list="decree-categories-list"
-                            value="{{ old('category', $decree->category) }}"
-                            placeholder="Default: {{ \App\Support\DecreeStatus::DEFAULT_CATEGORY }}"
-                            class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
-                        <datalist id="decree-categories-list">
-                            @foreach ($categories as $cat)
-                                <option value="{{ $cat }}"></option>
-                            @endforeach
-                        </datalist>
-                    </div>
-                </div>
-
-                <div>
-                    <label for="title" class="block text-xs font-bold text-slate-700 mb-1.5">
-                        Tentang / Judul SK <span class="text-slate-900">*</span>
-                    </label>
-                    <input type="text" id="title" name="title"
-                        value="{{ old('title', $decree->title) }}" required
-                        class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label for="signer_official" class="block text-xs font-bold text-slate-700 mb-1.5">
-                            Pejabat Penandatangan / Penerbit
-                        </label>
-                        <input type="text" id="signer_official" name="signer_official"
-                            value="{{ old('signer_official', $decree->signer_official) }}"
-                            class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
+                        @if ($decree->hasTemporaryProposalNumber())
+                            <p class="text-[11px] text-slate-600 mt-1">
+                                Saat ini menggunakan kode usulan sementara (<span class="font-mono font-semibold">{{ $decree->decree_number }}</span>). Ganti dengan Nomor SK resmi bila sudah diterbitkan.
+                            </p>
+                        @endif
                     </div>
 
                     <div>
@@ -147,6 +124,15 @@
                                 class="w-full px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-semibold text-slate-700 cursor-not-allowed">
                         @endif
                     </div>
+                </div>
+
+                <div>
+                    <label for="title" class="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tentang / Judul SK <span class="text-slate-900">*</span>
+                    </label>
+                    <input type="text" id="title" name="title"
+                        value="{{ old('title', $decree->title) }}" required
+                        class="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:border-slate-900">
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -320,7 +306,7 @@
                 </a>
                 <button type="submit" :disabled="loading"
                     class="px-6 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-xs transition-all cursor-pointer disabled:opacity-50">
-                    <span x-show="!loading">{{ (! $isInternal && $decree->isNewProposal()) ? 'Simpan & Ajukan Review Ulang' : 'Simpan Perubahan' }}</span>
+                    <span x-show="!loading">{{ (! $isInternal && $decree->isNewProposal() && ! $decree->isApproved()) ? 'Simpan & Ajukan Review Ulang' : (($decree->isNewProposal() && $decree->isApproved()) ? 'Simpan Metadata SK' : 'Simpan Perubahan') }}</span>
                     <span x-show="loading" x-cloak>Menyimpan...</span>
                 </button>
             </div>

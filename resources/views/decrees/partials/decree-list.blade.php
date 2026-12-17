@@ -26,10 +26,6 @@
                             {{ $decree->effective_validity_label }}
                         </span>
 
-                        <span class="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-white border border-slate-300 text-slate-700">
-                            {{ $decree->category }}
-                        </span>
-
                         @if ($decree->is_confidential)
                             <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-slate-900 text-white uppercase tracking-wider">
                                 Confidential
@@ -85,9 +81,6 @@
                     <!-- Metadata Footer -->
                     <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 pt-1">
                         <span>Ditetapkan: <strong class="text-slate-700 font-mono">{{ $decree->issued_date?->format('d/m/Y') ?? '-' }}</strong></span>
-                        @if ($decree->signer_official)
-                            <span>Penandatangan: <strong class="text-slate-700">{{ $decree->signer_official }}</strong></span>
-                        @endif
                         <span>Biro Pemilik: <strong class="text-slate-700">{{ $decree->ownerBureau?->display_name ?? 'Pusat / Sekretariat' }}</strong></span>
                         @if ($decree->attachments_count > 0)
                             <span>Lampiran: <strong class="text-slate-700">{{ $decree->attachments_count }} berkas</strong></span>

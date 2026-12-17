@@ -16,6 +16,7 @@ use App\Support\DecreeStatus;
 use App\Support\DocumentStorage;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -55,11 +56,6 @@ class DecreeController extends Controller
         }
 
         $search = trim((string) $request->query('search', ''));
-        $year = trim((string) $request->query('year', ''));
-        $category = trim((string) $request->query('category', ''));
-        $bureauId = trim((string) $request->query('bureau_id', ''));
-        $confidentiality = trim((string) $request->query('confidentiality', 'all'));
-        $validity = (string) $request->query('validity', 'all');
 
         $pendingCount = $isInternal ? Decree::pendingReview()->count() : 0;
         $revisionCount = $isInternal ? Decree::where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)->count() : 0;
@@ -67,21 +63,20 @@ class DecreeController extends Controller
         $myPendingCount = 0;
         $myRevisionCount = 0;
         if (! $isInternal) {
-            $ownBase = Decree::query()->where(function (Builder $q) use ($user): void {
-                $q->where('created_by', $user->id);
-                if ($user->bureau_id !== null) {
-                    $q->orWhere('owner_bureau_id', $user->bureau_id);
-                }
-            });
+            $ownBase = Decree::query()
+                ->where('submission_type', DecreeStatus::SUBMISSION_NEW_PROPOSAL)
+                ->where(function (Builder $q) use ($user): void {
+                    $q->where('created_by', $user->id);
+                    if ($user->bureau_id !== null) {
+                        $q->orWhere('owner_bureau_id', $user->bureau_id);
+                    }
+                });
             $myPendingCount = (clone $ownBase)->where('approval_status', DecreeStatus::APPROVAL_PENDING)->count();
             $myRevisionCount = (clone $ownBase)->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)->count();
         }
 
         $catalogCards = [];
         $decrees = null;
-        $categories = [];
-        $years = collect();
-        $bureaus = collect();
 
         if ($tab === 'catalog') {
             $catalogCards = $this->buildCatalogCards($user, $search);
@@ -89,28 +84,27 @@ class DecreeController extends Controller
             $query = Decree::query()->visibleTo($user);
 
             if ($tab === 'pending' && $isInternal) {
-                $query->where('approval_status', DecreeStatus::APPROVAL_PENDING);
+                $query->where('approval_status', DecreeStatus::APPROVAL_PENDING)
+                    ->where('approval_status', '!=', DecreeStatus::APPROVAL_APPROVED);
             } elseif ($tab === 'revision' && $isInternal) {
-                $query->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION);
+                $query->where('approval_status', DecreeStatus::APPROVAL_NEEDS_REVISION)
+                    ->where('approval_status', '!=', DecreeStatus::APPROVAL_APPROVED);
             } elseif ($tab === 'my_submissions' && ! $isInternal) {
-                $query->where(function (Builder $q) use ($user): void {
-                    $q->where('created_by', $user->id);
-                    if ($user->bureau_id !== null) {
-                        $q->orWhere('owner_bureau_id', $user->bureau_id);
-                    }
-                });
+                $query->where('submission_type', DecreeStatus::SUBMISSION_NEW_PROPOSAL)
+                    ->where(function (Builder $q) use ($user): void {
+                        $q->where('created_by', $user->id);
+                        if ($user->bureau_id !== null) {
+                            $q->orWhere('owner_bureau_id', $user->bureau_id);
+                        }
+                    });
 
-                // Tanpa pencarian, hanya tampilkan pengajuan yang belum di-ACC (Menunggu Review / Perlu Revisi).
+                // Tanpa pencarian, hanya tampilkan pengajuan baru yang belum di-ACC (Menunggu Review / Perlu Revisi).
                 if ($search === '') {
                     $query->where('approval_status', '!=', DecreeStatus::APPROVAL_APPROVED);
                 }
             }
 
-            if ($tab === 'my_submissions') {
-                $this->applyFilters($query, $search, '', '', '', 'all', 'all');
-            } else {
-                $this->applyFilters($query, $search, $year, $category, $bureauId, $confidentiality, $validity);
-            }
+            $this->applyFilters($query, $search, '', '', 'all', 'all');
 
             $decrees = $query->with([
                 'ownerBureau',
@@ -125,21 +119,6 @@ class DecreeController extends Controller
                 ->latest('created_at')
                 ->paginate(15)
                 ->withQueryString();
-
-            if ($tab !== 'my_submissions') {
-                $categories = $this->availableCategories();
-                $years = Decree::visibleTo($user)
-                    ->selectRaw('issued_date')
-                    ->whereNotNull('issued_date')
-                    ->get()
-                    ->map(fn (Decree $d) => $d->issued_date?->format('Y'))
-                    ->filter()
-                    ->unique()
-                    ->sortDesc()
-                    ->values();
-
-                $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
-            }
         }
 
         return view('decrees.index', compact(
@@ -148,18 +127,10 @@ class DecreeController extends Controller
             'tab',
             'isInternal',
             'search',
-            'year',
-            'category',
-            'bureauId',
-            'confidentiality',
-            'validity',
             'pendingCount',
             'revisionCount',
             'myPendingCount',
-            'myRevisionCount',
-            'categories',
-            'years',
-            'bureaus'
+            'myRevisionCount'
         ));
     }
 
@@ -196,7 +167,6 @@ class DecreeController extends Controller
         }
 
         $search = trim((string) $request->query('search', ''));
-        $category = trim((string) $request->query('category', ''));
         $confidentiality = trim((string) $request->query('confidentiality', 'all'));
         $validity = (string) $request->query('validity', 'active');
         if (! in_array($validity, ['active', 'all', 'inactive'], true)) {
@@ -232,7 +202,7 @@ class DecreeController extends Controller
             ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
             ->tap($scopeToBureau);
 
-        $this->applyFilters($query, $search, $selectedYear, $category, '', $confidentiality, $validity);
+        $this->applyFilters($query, $search, $selectedYear, '', $confidentiality, $validity);
 
         $decrees = $query->with([
             'ownerBureau',
@@ -254,11 +224,9 @@ class DecreeController extends Controller
                 ->visibleTo($user)
                 ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
                 ->tap($scopeToBureau);
-            $this->applyFilters($inactiveQuery, $search, $selectedYear, $category, '', $confidentiality, 'inactive');
+            $this->applyFilters($inactiveQuery, $search, $selectedYear, '', $confidentiality, 'inactive');
             $inactiveMatchingCount = $inactiveQuery->count();
         }
-
-        $categories = $this->availableCategories();
 
         return view('decrees.catalog', compact(
             'bureau',
@@ -272,50 +240,61 @@ class DecreeController extends Controller
             'decrees',
             'isInternal',
             'search',
-            'category',
             'confidentiality',
             'validity',
-            'inactiveMatchingCount',
-            'categories'
+            'inactiveMatchingCount'
         ));
     }
 
     /**
-     * Formulir unggah SK baru.
+     * Formulir upload SK resmi yang sudah bertanda tangan (langsung terbit).
      */
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
         Gate::authorize('create', Decree::class);
 
-        /** @var User $user */
-        $user = $request->user();
-        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
-        $categories = $this->availableCategories();
-
-        $requestedMode = (string) $request->query('mode', '');
-        $defaultMode = in_array($requestedMode, DecreeStatus::submissionTypes(), true)
-            ? $requestedMode
-            : DecreeStatus::SUBMISSION_SIGNED_UPLOAD;
-
-        $initialMode = (string) $request->old('submission_type', $defaultMode);
-        if (! in_array($initialMode, DecreeStatus::submissionTypes(), true)) {
-            $initialMode = $defaultMode;
+        if ($request->query('mode') === DecreeStatus::SUBMISSION_NEW_PROPOSAL && $request->user()?->can('propose', Decree::class)) {
+            return redirect()->route('decrees.propose');
         }
 
-        $initialReplaceableDecrees = $this->buildReplaceableCandidates($user, '', null, 15);
-        $selectedReplaceable = $this->resolveSelectedReplaceable(
-            $user,
-            (string) $request->old('replaces_decree_id', ''),
-            null
-        );
+        return view('decrees.create', $this->buildCreateFormViewData($request));
+    }
 
-        return view('decrees.create', compact(
-            'bureaus',
-            'categories',
-            'initialMode',
-            'initialReplaceableDecrees',
-            'selectedReplaceable'
-        ));
+    /**
+     * Formulir pengajuan SK baru (khusus akun Biro: cukup nama usulan dan berkas PDF draf; metadata dilengkapi setelah ACC).
+     */
+    public function propose(): View
+    {
+        Gate::authorize('propose', Decree::class);
+
+        $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
+
+        return view('decrees.propose', compact('bureaus'));
+    }
+
+    /**
+     * Data bersama untuk halaman upload SK resmi dan halaman pengajuan SK baru.
+     *
+     * @return array{
+     *     bureaus: Collection<int, Bureau>,
+     *     initialReplaceableDecrees: array<int, array<string, mixed>>,
+     *     selectedReplaceable: array<string, mixed>|null
+     * }
+     */
+    private function buildCreateFormViewData(Request $request): array
+    {
+        /** @var User $user */
+        $user = $request->user();
+
+        return [
+            'bureaus' => Bureau::where('is_active', true)->orderBy('name')->get(),
+            'initialReplaceableDecrees' => $this->buildReplaceableCandidates($user, '', null, 15),
+            'selectedReplaceable' => $this->resolveSelectedReplaceable(
+                $user,
+                (string) $request->old('replaces_decree_id', ''),
+                null
+            ),
+        ];
     }
 
     /**
@@ -373,9 +352,6 @@ class DecreeController extends Controller
         $issuedYear = Carbon::parse($issuedDate)->format('Y');
 
         $requestedNumber = trim((string) ($validated['decree_number'] ?? ''));
-        $category = filled($validated['category'] ?? null)
-            ? trim((string) $validated['category'])
-            : DecreeStatus::DEFAULT_CATEGORY;
 
         $decree = DB::transaction(function () use (
             $validated,
@@ -390,8 +366,7 @@ class DecreeController extends Controller
             $approvalStatus,
             $issuedDate,
             $issuedYear,
-            $requestedNumber,
-            $category
+            $requestedNumber
         ): Decree {
             $decreeNumber = $requestedNumber !== ''
                 ? $requestedNumber
@@ -400,8 +375,8 @@ class DecreeController extends Controller
             $decree = Decree::create([
                 'decree_number' => $decreeNumber,
                 'title' => trim($validated['title']),
-                'category' => $category,
-                'signer_official' => filled($validated['signer_official'] ?? null) ? trim((string) $validated['signer_official']) : null,
+                'category' => DecreeStatus::DEFAULT_CATEGORY,
+                'signer_official' => null,
                 'issued_date' => $issuedDate,
                 'effective_date' => $validated['effective_date'] ?? null,
                 'expired_date' => $validated['expired_date'] ?? null,
@@ -489,7 +464,6 @@ class DecreeController extends Controller
         $decree->load(['allowedBureaus', 'attachments']);
 
         $bureaus = Bureau::where('is_active', true)->orderBy('name')->get();
-        $categories = $this->availableCategories();
 
         $initialReplaceableDecrees = $this->buildReplaceableCandidates($user, '', $decree->id, 15);
         $selectedReplaceable = $this->resolveSelectedReplaceable(
@@ -501,7 +475,6 @@ class DecreeController extends Controller
         return view('decrees.edit', compact(
             'decree',
             'bureaus',
-            'categories',
             'initialReplaceableDecrees',
             'selectedReplaceable'
         ));
@@ -554,15 +527,10 @@ class DecreeController extends Controller
         $decreeNumber = filled($validated['decree_number'] ?? null)
             ? trim((string) $validated['decree_number'])
             : $decree->decree_number;
-        $category = filled($validated['category'] ?? null)
-            ? trim((string) $validated['category'])
-            : ($decree->category ?: DecreeStatus::DEFAULT_CATEGORY);
 
         $updatePayload = array_merge([
             'decree_number' => $decreeNumber,
             'title' => trim($validated['title']),
-            'category' => $category,
-            'signer_official' => filled($validated['signer_official'] ?? null) ? trim((string) $validated['signer_official']) : null,
             'issued_date' => $validated['issued_date'],
             'effective_date' => $validated['effective_date'] ?? null,
             'expired_date' => $validated['expired_date'] ?? null,
@@ -577,9 +545,9 @@ class DecreeController extends Controller
             $updatePayload['validity_status'] = $validated['validity_status'];
         }
 
-        // Hanya SK jalur Pengajuan Baru milik Biro yang mewajibkan review ulang saat diedit;
-        // Arsip SK Bertanda Tangan (signed_upload) tetap langsung Terbit.
-        $requiresReapproval = ! $isInternal && $decree->isNewProposal();
+        // Pengajuan baru milik Biro yang belum di-ACC tetap masuk / kembali ke Menunggu Review saat diedit;
+        // setelah di-ACC, Biro pengusul maupun Staf/Direksi dapat melengkapi metadata tanpa review ulang.
+        $requiresReapproval = $this->requiresReapprovalOnEdit($decree, $isInternal);
         if ($requiresReapproval) {
             $updatePayload['approval_status'] = DecreeStatus::APPROVAL_PENDING;
             $updatePayload['review_note'] = null;
@@ -636,7 +604,9 @@ class DecreeController extends Controller
                 $action = DecreeStatus::ACTION_UPDATED;
                 $defaultNote = $isInternal
                     ? 'Data SK diperbarui oleh '.$user->name.'.'
-                    : 'Arsip SK bertanda tangan diperbarui oleh '.$user->name.'.';
+                    : ($decree->isNewProposal()
+                        ? 'Metadata / berkas SK dilengkapi setelah ACC oleh '.$user->name.'.'
+                        : 'Arsip SK bertanda tangan diperbarui oleh '.$user->name.'.');
                 $historyNote = $changeNote !== '' ? $changeNote : $defaultNote;
             }
 
@@ -749,9 +719,13 @@ class DecreeController extends Controller
             $this->applySupersedeToReplacedDecree($decree, $user);
         });
 
+        $successMessage = ($decree->isNewProposal() && $decree->hasTemporaryProposalNumber())
+            ? "Pengajuan SK {$decree->decree_number} telah di-ACC. Silakan lengkapi metadata dan Nomor SK resmi melalui tombol Lengkapi Metadata SK."
+            : "SK {$decree->decree_number} telah disetujui dan resmi diterbitkan.";
+
         return redirect()
             ->route('decrees.show', $decree)
-            ->with('success', "SK {$decree->decree_number} telah disetujui dan resmi diterbitkan.");
+            ->with('success', $successMessage);
     }
 
     /**
@@ -809,7 +783,7 @@ class DecreeController extends Controller
         $isInternal = $user->isInternalUser();
         $deletedName = $attachment->file_name;
 
-        $requiresReapproval = ! $isInternal && $decree->isNewProposal() && $decree->isApproved();
+        $requiresReapproval = $this->requiresReapprovalOnEdit($decree, $isInternal);
 
         DB::transaction(function () use ($decree, $attachment, $user, $requiresReapproval, $deletedName): void {
             DocumentStorage::delete($attachment->file_path);
@@ -867,7 +841,6 @@ class DecreeController extends Controller
         $validated = $request->validate([
             'date_from' => ['nullable', 'date'],
             'date_to' => ['nullable', 'date', 'after_or_equal:date_from'],
-            'category' => ['nullable', 'string', 'max:120'],
             'bureau_id' => ['nullable', 'uuid'],
             'validity' => ['nullable', 'string', 'in:all,active,inactive'],
             'approval_status' => ['nullable', 'string', 'in:all,approved,pending_review,needs_revision'],
@@ -878,7 +851,6 @@ class DecreeController extends Controller
         $dateFrom = trim((string) ($validated['date_from'] ?? ''));
         $dateTo = trim((string) ($validated['date_to'] ?? ''));
         $search = trim((string) ($validated['search'] ?? ''));
-        $category = trim((string) ($validated['category'] ?? ''));
         $bureauId = trim((string) ($validated['bureau_id'] ?? ''));
         $validity = (string) ($validated['validity'] ?? 'all');
         $confidentiality = (string) ($validated['confidentiality'] ?? 'all');
@@ -898,7 +870,7 @@ class DecreeController extends Controller
             $query->whereDate('issued_date', '<=', $dateTo);
         }
 
-        $this->applyFilters($query, $search, '', $category, $bureauId, $confidentiality, $validity);
+        $this->applyFilters($query, $search, '', $bureauId, $confidentiality, $validity);
 
         $decrees = $query->with(['ownerBureau'])
             ->withCount('attachments')
@@ -918,9 +890,6 @@ class DecreeController extends Controller
         $filterParts = [];
         if ($search !== '') {
             $filterParts[] = "Pencarian: \"{$search}\"";
-        }
-        if ($category !== '') {
-            $filterParts[] = "Kategori: {$category}";
         }
         if ($validity === 'active') {
             $filterParts[] = 'Status: Masih Berlaku';
@@ -943,7 +912,6 @@ class DecreeController extends Controller
         Builder $query,
         string $search,
         string $year,
-        string $category,
         string $bureauId,
         string $confidentiality,
         string $validity
@@ -952,8 +920,6 @@ class DecreeController extends Controller
             $query->where(function (Builder $q) use ($search): void {
                 $q->where('decree_number', 'like', "%{$search}%")
                     ->orWhere('title', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('signer_official', 'like', "%{$search}%")
                     ->orWhere('summary', 'like', "%{$search}%")
                     ->orWhereHas('ownerBureau', fn (Builder $bq) => $bq->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
             });
@@ -961,10 +927,6 @@ class DecreeController extends Controller
 
         if ($year !== '' && preg_match('/^\d{4}$/', $year)) {
             $query->whereYear('issued_date', (int) $year);
-        }
-
-        if ($category !== '') {
-            $query->where('category', $category);
         }
 
         if ($bureauId !== '') {
@@ -1079,8 +1041,6 @@ class DecreeController extends Controller
             $query->where(function (Builder $q) use ($search): void {
                 $q->where('decree_number', 'like', "%{$search}%")
                     ->orWhere('title', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('signer_official', 'like', "%{$search}%")
                     ->orWhereHas('ownerBureau', fn (Builder $bq) => $bq->where('name', 'like', "%{$search}%")->orWhere('code', 'like', "%{$search}%"));
             });
         }
@@ -1090,7 +1050,7 @@ class DecreeController extends Controller
             ->latest('issued_date')
             ->latest('created_at')
             ->limit($limit)
-            ->get(['id', 'decree_number', 'title', 'category', 'issued_date', 'validity_status', 'expired_date', 'owner_bureau_id'])
+            ->get(['id', 'decree_number', 'title', 'issued_date', 'validity_status', 'expired_date', 'owner_bureau_id'])
             ->map(fn (Decree $item): array => $this->formatReplaceableOption($item))
             ->values()
             ->all();
@@ -1109,7 +1069,7 @@ class DecreeController extends Controller
             ->visibleTo($user)
             ->where('approval_status', DecreeStatus::APPROVAL_APPROVED)
             ->with('ownerBureau:id,name,code')
-            ->find($selectedId, ['id', 'decree_number', 'title', 'category', 'issued_date', 'validity_status', 'expired_date', 'owner_bureau_id']);
+            ->find($selectedId, ['id', 'decree_number', 'title', 'issued_date', 'validity_status', 'expired_date', 'owner_bureau_id']);
 
         return $selected ? $this->formatReplaceableOption($selected) : null;
     }
@@ -1123,7 +1083,6 @@ class DecreeController extends Controller
             'id' => $decree->id,
             'decree_number' => $decree->decree_number,
             'title' => $decree->title,
-            'category' => $decree->category,
             'year' => $decree->issued_date?->format('Y'),
             'bureau' => $decree->ownerBureau?->display_name ?? 'Pusat / Sekretariat',
             'validity_label' => $decree->effective_validity_label,
@@ -1145,8 +1104,6 @@ class DecreeController extends Controller
         return [
             'decree_number' => (string) $decree->decree_number,
             'title' => (string) $decree->title,
-            'category' => (string) $decree->category,
-            'signer_official' => (string) ($decree->signer_official ?? '-'),
             'issued_date' => $decree->issued_date ? $decree->issued_date->format('d/m/Y') : '-',
             'effective_date' => $decree->effective_date ? $decree->effective_date->format('d/m/Y') : '-',
             'expired_date' => $decree->expired_date ? $decree->expired_date->format('d/m/Y') : '-',
@@ -1179,6 +1136,14 @@ class DecreeController extends Controller
         }
 
         return $diff;
+    }
+
+    /**
+     * Tentukan apakah perubahan oleh pengguna harus mengembalikan SK ke status Menunggu Review.
+     */
+    private function requiresReapprovalOnEdit(Decree $decree, bool $isInternal): bool
+    {
+        return ! $isInternal && $decree->isNewProposal() && ! $decree->isApproved();
     }
 
     /**
@@ -1289,21 +1254,5 @@ class DecreeController extends Controller
         }
 
         return $cards;
-    }
-
-    /**
-     * @return array<int, string>
-     */
-    private function availableCategories(): array
-    {
-        $existing = Decree::query()
-            ->whereNotNull('category')
-            ->distinct()
-            ->pluck('category')
-            ->map(fn ($v) => trim((string) $v))
-            ->filter()
-            ->all();
-
-        return array_values(array_unique(array_merge(DecreeStatus::defaultCategories(), $existing)));
     }
 }

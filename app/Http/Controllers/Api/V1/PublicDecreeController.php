@@ -52,27 +52,18 @@ class PublicDecreeController extends Controller
     /**
      * GET /api/v1/decrees/filters
      *
-     * Daftar opsi Tahun, Kategori SK, Unit Biro, dan Status Berlaku untuk dropdown portal eksternal.
+     * Daftar opsi Tahun, Unit Biro, dan Status Berlaku untuk dropdown portal eksternal.
      */
     public function filters(): JsonResponse
     {
         $publicDecrees = $this->publicQuery()
-            ->get(['issued_date', 'category', 'updated_at']);
+            ->get(['issued_date', 'updated_at']);
 
         $years = $publicDecrees
             ->map(fn (Decree $d) => $d->issued_date ? (int) $d->issued_date->format('Y') : null)
             ->filter()
             ->unique()
             ->sortDesc()
-            ->values()
-            ->all();
-
-        $categories = $publicDecrees
-            ->pluck('category')
-            ->map(fn ($cat) => trim((string) $cat))
-            ->filter()
-            ->unique()
-            ->sort()
             ->values()
             ->all();
 
@@ -95,7 +86,6 @@ class PublicDecreeController extends Controller
             'success' => true,
             'data' => [
                 'years' => $years,
-                'categories' => $categories,
                 'bureaus' => $bureaus,
                 'validity_options' => [
                     ['value' => 'active', 'label' => 'Masih Berlaku'],
@@ -119,7 +109,6 @@ class PublicDecreeController extends Controller
         $validated = $request->validate([
             'search' => ['nullable', 'string', 'max:255'],
             'year' => ['nullable', 'integer', 'min:1900', 'max:2100'],
-            'category' => ['nullable', 'string', 'max:120'],
             'bureau_id' => ['nullable', 'uuid'],
             'validity' => ['nullable', 'string', 'in:active,all,inactive'],
             'sort' => ['nullable', 'string', 'in:newest,oldest,title_asc'],
@@ -129,14 +118,13 @@ class PublicDecreeController extends Controller
 
         $search = trim((string) ($validated['search'] ?? ''));
         $year = isset($validated['year']) ? (string) $validated['year'] : '';
-        $category = trim((string) ($validated['category'] ?? ''));
         $bureauId = trim((string) ($validated['bureau_id'] ?? ''));
         $validity = (string) ($validated['validity'] ?? 'active');
         $sort = (string) ($validated['sort'] ?? 'newest');
         $perPage = (int) ($validated['per_page'] ?? 15);
 
         $query = $this->publicQuery();
-        $this->applyPublicFilters($query, $search, $year, $category, $bureauId, $validity);
+        $this->applyPublicFilters($query, $search, $year, $bureauId, $validity);
 
         if ($sort === 'oldest') {
             $query->oldest('issued_date')->oldest('created_at');
@@ -159,7 +147,7 @@ class PublicDecreeController extends Controller
         $inactiveMatchingCount = 0;
         if ($validity === 'active') {
             $inactiveQuery = $this->publicQuery();
-            $this->applyPublicFilters($inactiveQuery, $search, $year, $category, $bureauId, 'inactive');
+            $this->applyPublicFilters($inactiveQuery, $search, $year, $bureauId, 'inactive');
             $inactiveMatchingCount = $inactiveQuery->count();
         }
 
@@ -181,7 +169,6 @@ class PublicDecreeController extends Controller
                 'applied_filters' => [
                     'search' => $search !== '' ? $search : null,
                     'year' => $year !== '' ? (int) $year : null,
-                    'category' => $category !== '' ? $category : null,
                     'bureau_id' => $bureauId !== '' ? $bureauId : null,
                     'validity' => $validity,
                     'sort' => $sort,
@@ -284,7 +271,6 @@ class PublicDecreeController extends Controller
         Builder $query,
         string $search,
         string $year,
-        string $category,
         string $bureauId,
         string $validity
     ): void {
@@ -292,8 +278,6 @@ class PublicDecreeController extends Controller
             $query->where(function (Builder $q) use ($search): void {
                 $q->where('decree_number', 'like', "%{$search}%")
                     ->orWhere('title', 'like', "%{$search}%")
-                    ->orWhere('category', 'like', "%{$search}%")
-                    ->orWhere('signer_official', 'like', "%{$search}%")
                     ->orWhere('summary', 'like', "%{$search}%")
                     ->orWhereHas('ownerBureau', fn (Builder $bq) => $bq
                         ->where('name', 'like', "%{$search}%")
@@ -303,10 +287,6 @@ class PublicDecreeController extends Controller
 
         if ($year !== '') {
             $query->whereYear('issued_date', (int) $year);
-        }
-
-        if ($category !== '') {
-            $query->where('category', $category);
         }
 
         if ($bureauId !== '') {
